@@ -157,6 +157,9 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.PAGE_END -> R.drawable.ic_page_end
                     ToolbarKey.SPLIT -> R.drawable.ic_ime_switcher
                     ToolbarKey.BACKGROUND_GATHERING -> R.drawable.ic_settings_gesture
+                    ToolbarKey.VAULT -> R.drawable.ic_kam_vault
+                    ToolbarKey.AI_ASSISTANT -> R.drawable.ic_kam_ai
+                    ToolbarKey.QUICK_MENU -> R.drawable.ic_kam_grid_menu
                 })
             }
         } }
@@ -221,6 +224,9 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.PAGE_END -> R.drawable.ic_page_end
                     ToolbarKey.SPLIT -> R.drawable.ic_ime_switcher
                     ToolbarKey.BACKGROUND_GATHERING -> R.drawable.ic_settings_gesture
+                    ToolbarKey.VAULT -> R.drawable.ic_kam_vault
+                    ToolbarKey.AI_ASSISTANT -> R.drawable.ic_kam_ai
+                    ToolbarKey.QUICK_MENU -> R.drawable.ic_kam_grid_menu
                 })
             }
         } }
@@ -285,6 +291,9 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.PAGE_END -> R.drawable.ic_page_end_rounded
                     ToolbarKey.SPLIT -> R.drawable.ic_ime_switcher
                     ToolbarKey.BACKGROUND_GATHERING -> R.drawable.ic_settings_gesture
+                    ToolbarKey.VAULT -> R.drawable.ic_kam_vault
+                    ToolbarKey.AI_ASSISTANT -> R.drawable.ic_kam_ai
+                    ToolbarKey.QUICK_MENU -> R.drawable.ic_kam_grid_menu
                 })
             }
         } }

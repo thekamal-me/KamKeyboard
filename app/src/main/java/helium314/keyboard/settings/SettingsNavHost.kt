@@ -16,6 +16,8 @@ import androidx.navigation.compose.rememberNavController
 import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.settings.SettingsSubtype.Companion.toSettingsSubtype
 import helium314.keyboard.latin.settings.getTransitionAnimationScale
+import com.kam.keyboard.ext.settings.KamAiSettingsScreen
+import com.kam.keyboard.ext.settings.KamSyncSettingsScreen
 import helium314.keyboard.settings.screens.AboutScreen
 import helium314.keyboard.settings.screens.AdvancedSettingsScreen
 import helium314.keyboard.settings.screens.AppearanceScreen
@@ -78,8 +80,16 @@ fun SettingsNavHost(
                 onClickLanguage = { navController.navigate(SettingsDestination.Languages) },
                 onClickLayouts = { navController.navigate(SettingsDestination.Layouts) },
                 onClickDictionaries = { navController.navigate(SettingsDestination.Dictionaries) },
+                onClickKamSync = { navController.navigate(SettingsDestination.KamSync) },
+                onClickKamAi = { navController.navigate(SettingsDestination.KamAi) },
                 onClickBack = ::goBack,
             )
+        }
+        composable(SettingsDestination.KamSync) {
+            KamSyncSettingsScreen(onClickBack = ::goBack)
+        }
+        composable(SettingsDestination.KamAi) {
+            KamAiSettingsScreen(onClickBack = ::goBack)
         }
         composable(SettingsDestination.About) {
             AboutScreen(onClickBack = ::goBack)
@@ -164,6 +174,8 @@ object SettingsDestination {
     const val Subtype = "subtype/"
     const val Layouts = "layouts"
     const val Dictionaries = "dictionaries"
+    const val KamSync = "kam_sync"
+    const val KamAi = "kam_ai"
     val navTarget = MutableStateFlow(Settings)
 
     private val navScope = CoroutineScope(Dispatchers.Default)

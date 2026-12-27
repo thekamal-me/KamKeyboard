@@ -20,13 +20,15 @@ class LocaleKeyboardInfos(dataStream: InputStream?, locale: Locale) {
     private val popupKeys = hashMapOf<String, MutableCollection<String>>()
     private val priorityPopupKeys = hashMapOf<String, MutableCollection<String>>()
     private val extraKeys = Array<MutableList<KeyData>?>(5) { null }
-    var labelSymbol = "\\?123"
+    var labelSymbol = "!#1"
         private set
     val labelSymbolInNumpad = "!?#"
     var labelAlphabet = "ABC"
         private set
-    private var labelShiftSymbol = "= \\\\ <"
-    private var labelShiftSymbolTablet = "~ [ <"
+    private var labelShiftSymbol = if (locale.language == "fa" || locale.language == "ckb") "۱/۲" else "1/2"
+    private var labelShiftSymbolTablet = if (locale.language == "fa" || locale.language == "ckb") "۱/۲" else "1/2"
+    var labelUnshiftSymbol = if (locale.language == "fa" || locale.language == "ckb") "۲/۲" else "2/2"
+        private set
     var labelComma = ","
         private set
     var labelPeriod = "."
@@ -149,8 +151,12 @@ class LocaleKeyboardInfos(dataStream: InputStream?, locale: Locale) {
         when (split.first()) {
             "symbol" -> labelSymbol = split.last()
             "alphabet" -> labelAlphabet = split.last()
-            "shift_symbol" -> labelShiftSymbol = split.last() // never used, but could be...
-            "shift_symbol_tablet" -> labelShiftSymbolTablet = split.last() // never used, but could be...
+            "shift_symbol" -> {
+                labelShiftSymbol = split.last()
+                labelShiftSymbolTablet = split.last()
+            }
+            "shift_symbol_tablet" -> labelShiftSymbolTablet = split.last()
+            "unshift_symbol" -> labelUnshiftSymbol = split.last()
             "comma" -> labelComma = split.last()
             "period" -> labelPeriod = split.last()
             "question" -> labelQuestion = split.last()

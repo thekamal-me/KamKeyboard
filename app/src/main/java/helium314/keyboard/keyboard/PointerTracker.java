@@ -103,6 +103,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     // Parameters for pointer handling.
     private static PointerTrackerParams sParams;
     private static final int sPointerStep = KtxKt.dpToPx(10, Resources.getSystem());
+    private static final int sSpaceQuickSwipeThresholdPx = KtxKt.dpToPx(34, Resources.getSystem());
+    private static final int sSpaceSwipeSlopPx = KtxKt.dpToPx(10, Resources.getSystem());
+    private static final long SPACE_HOLD_CURSOR_TIMEOUT_MS = 250L;
+    private static final android.os.Handler sSpaceHoldHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
     private static GestureStrokeRecognitionParams sGestureStrokeRecognitionParams;
     private static GestureStrokeDrawingParams sGestureStrokeDrawingParams;
 
@@ -145,6 +150,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private long mStartTime;
     private boolean mInHorizontalSwipe = false;
     private boolean mInVerticalSwipe = false;
+    private int mSpaceInitialX;
+    private int mSpaceInitialY;
+    private boolean mSpaceHoldCursorMode = false;
+    private boolean mSpaceQuickSwipeActive = false;
 
     // true if keyboard layout has been changed.
     private boolean mKeyboardLayoutHasBeenChanged;
@@ -152,6 +161,23 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     // true if this pointer is no longer triggering any action because it has been canceled.
     private boolean mIsTrackingForActionDisabled;
+
+    private final Runnable mSpaceHoldCursorRunnable = () -> {
+        if (mCurrentKey != null
+                && mCurrentKey.getCode() == Constants.CODE_SPACE
+                && !mSpaceQuickSwipeActive
+                && !mInHorizontalSwipe
+                && !mInVerticalSwipe
+                && !mIsTrackingForActionDisabled) {
+            mSpaceHoldCursorMode = true;
+            mKeySwipeAllowed = true;
+            sInKeySwipe = true;
+            mStartX = mLastX;
+            sTimerProxy.cancelKeyTimersOf(this);
+            com.kam.keyboard.ext.bridge.KamExtensionBridge.hideSpaceLanguageCard();
+            helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performTickFeedback();
+        }
+    };
 
     // the popup keys panel currently being shown. equals null if no panel is active.
     private PopupKeysPanel mPopupKeysPanel;
@@ -651,9 +677,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (DEBUG_EVENT) {
             printTouchEvent("onDownEvent:", x, y, eventTime);
         }
-        // Naive up-to-down noise filter.
+        final Key key = getKeyOn(x, y);
+        // Naive up-to-down noise filter (exempt SHIFT so fast Caps-Lock double-taps are never dropped).
         final long deltaT = eventTime - mUpTime;
-        if (deltaT < sParams.mTouchNoiseThresholdTime) {
+        if (deltaT < sParams.mTouchNoiseThresholdTime && (key == null || key.getCode() != KeyCode.SHIFT)) {
             final int distance = getDistance(x, y, mLastX, mLastY);
             if (distance < sParams.mTouchNoiseThresholdDistance) {
                 if (DEBUG_MODE)
@@ -664,8 +691,6 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 return;
             }
         }
-
-        final Key key = getKeyOn(x, y);
         mBogusMoveEventDetector.onActualDownEvent(x, y);
         if (key != null && key.isModifier()) {
             if (sInGesture) {
@@ -739,6 +764,16 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mStartX = x;
             mStartY = y;
             mStartTime = SystemClock.elapsedRealtime();
+            sSpaceHoldHandler.removeCallbacks(mSpaceHoldCursorRunnable);
+            mSpaceHoldCursorMode = false;
+            mSpaceQuickSwipeActive = false;
+            if (key.getCode() == Constants.CODE_SPACE && !sInGesture) {
+                mSpaceInitialX = x;
+                mSpaceInitialY = y;
+                mKeySwipeAllowed = true;
+                sInKeySwipe = true;
+                sSpaceHoldHandler.postDelayed(mSpaceHoldCursorRunnable, SPACE_HOLD_CURSOR_TIMEOUT_MS);
+            }
         }
     }
 
@@ -940,23 +975,29 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onKeySwipe(final int code, final int x, final int y, final long eventTime) {
         final SettingsValues sv = Settings.getValues();
-        final int fastTypingTimeout = 2 * sv.mKeyLongpressTimeout / 3;
-        // we don't want keyswipes to start immediately if the user is fast-typing,
-        // see https://github.com/openboard-team/openboard/issues/411
-        // delete swipe is excluded because it already has a distance threshold,
-        // see https://github.com/openboard-team/openboard/pull/566
-        if (code != KeyCode.DELETE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
-            return;
         if (code == Constants.CODE_SPACE) {
-            int dX = x - mStartX;
-            int dY = y - mStartY;
+            // Mode 1: User held Space for ~250ms first -> smooth horizontal Cursor Control
+            if (mSpaceHoldCursorMode) {
+                int stepsX = (x - mStartX) / sPointerStep;
+                if (stepsX != 0) {
+                    mInHorizontalSwipe = true;
+                    if (sListener.onSpaceHoldCursorMove(stepsX)) {
+                        mStartX += stepsX * sPointerStep;
+                    }
+                }
+                return;
+            }
 
-            // Touchpad mode
+            int totalDx = x - mSpaceInitialX;
+            int totalDy = y - mSpaceInitialY;
+
+            // Touchpad mode (if enabled via vertical swipe setting)
             mTouchpadHandler.enableTouchpadMove(x, y, sListener);
 
             // Vertical movement
-            int stepsY = dY / sPointerStep;
-            if (stepsY != 0 && abs(dX) < abs(dY) && !mInHorizontalSwipe) {
+            int stepsY = (y - mStartY) / sPointerStep;
+            if (stepsY != 0 && abs(totalDx) < abs(totalDy) && !mSpaceQuickSwipeActive && !mInHorizontalSwipe) {
+                sSpaceHoldHandler.removeCallbacks(mSpaceHoldCursorRunnable);
                 if (!mInVerticalSwipe) {
                     sTimerProxy.cancelKeyTimersOf(this);
                     mInVerticalSwipe = true;
@@ -967,15 +1008,22 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 return;
             }
 
-            // Horizontal movement
-            int stepsX = dX / sPointerStep;
-            if (stepsX != 0 && !mInVerticalSwipe) {
-                if (!mInHorizontalSwipe) {
+            // Mode 2: Quick Horizontal Swipe started before 250ms -> Floating Language Card + Language Switch
+            if (abs(totalDx) >= sSpaceSwipeSlopPx && !mInVerticalSwipe) {
+                sSpaceHoldHandler.removeCallbacks(mSpaceHoldCursorRunnable);
+                if (!mSpaceQuickSwipeActive) {
                     sTimerProxy.cancelKeyTimersOf(this);
+                    mSpaceQuickSwipeActive = true;
                     mInHorizontalSwipe = true;
-                } else if (oneShotSwipe(sv.mSpaceSwipeHorizontal)) return;
-                if (sListener.onHorizontalSpaceSwipe(stepsX)) {
-                    mStartX += stepsX * sPointerStep;
+                }
+                if (sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE) {
+                    com.kam.keyboard.ext.bridge.KamExtensionBridge.updateSpaceLanguageCard(
+                            totalDx, sSpaceQuickSwipeThresholdPx);
+                } else {
+                    int stepsX = (x - mStartX) / sPointerStep;
+                    if (stepsX != 0 && sListener.onHorizontalSpaceSwipe(stepsX)) {
+                        mStartX += stepsX * sPointerStep;
+                    }
                 }
             }
         } else if (code == KeyCode.DELETE) {
@@ -1099,12 +1147,38 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
 
+        sSpaceHoldHandler.removeCallbacks(mSpaceHoldCursorRunnable);
+        com.kam.keyboard.ext.bridge.KamExtensionBridge.hideSpaceLanguageCard();
         if (mKeySwipeAllowed) {
             mKeySwipeAllowed = false;
             sInKeySwipe = false;
 
             // Touchpad mode
             mTouchpadHandler.disableTouchpadMode();
+
+            final boolean wasHoldCursor = mSpaceHoldCursorMode;
+            final boolean wasQuickSwipe = mSpaceQuickSwipeActive;
+            mSpaceHoldCursorMode = false;
+            mSpaceQuickSwipeActive = false;
+
+            if (wasQuickSwipe) {
+                mInHorizontalSwipe = false;
+                mInVerticalSwipe = false;
+                int totalDx = x - mSpaceInitialX;
+                if (Settings.getValues().mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE
+                        && abs(totalDx) >= sSpaceQuickSwipeThresholdPx) {
+                    sListener.onQuickSpaceLanguageSwitch(totalDx > 0 ? 1 : -1);
+                }
+                sListener.onEndSpaceSwipe();
+                return;
+            }
+
+            if (wasHoldCursor) {
+                mInHorizontalSwipe = false;
+                mInVerticalSwipe = false;
+                sListener.onEndSpaceSwipe();
+                return;
+            }
 
             if (mInHorizontalSwipe || mInVerticalSwipe) {
                 mInHorizontalSwipe = false;
@@ -1219,6 +1293,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onCancelEventInternal() {
+        sSpaceHoldHandler.removeCallbacks(mSpaceHoldCursorRunnable);
+        com.kam.keyboard.ext.bridge.KamExtensionBridge.hideSpaceLanguageCard();
+        mSpaceHoldCursorMode = false;
+        mSpaceQuickSwipeActive = false;
         sTimerProxy.cancelKeyTimersOf(this);
         setReleasedKeyGraphics(mCurrentKey, true);
         resetKeySelectionByDraggingFinger();
@@ -1275,6 +1353,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (mIsInDraggingFinger && (code == KeyCode.SHIFT || key.getPopupKeys() == null)) return;
         if (code == KeyCode.SHIFT && sIsShiftLongPressSuppressed) {
             sIsShiftLongPressSuppressed = false;
+            return;
+        }
+        // Spacebar hold (250ms) is dedicated to Hold & Slide Cursor Control rather than IME picker popup
+        if (code == Constants.CODE_SPACE && key.getPopupKeys() == null) {
             return;
         }
         if (code == KeyCode.SYMBOL_ALPHA

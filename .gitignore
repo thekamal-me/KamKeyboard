@@ -3,6 +3,11 @@
 .gradle
 .kotlin
 local.properties
+keystore.properties
+*.jks
+*.keystore
+.env
+.env.*
 .DS_Store
 Gemfile
 build
@@ -15,3 +20,5 @@ tools/*.txt
 *.patch
 *.diff
 *.sh
+node_modules/
+package-lock.json

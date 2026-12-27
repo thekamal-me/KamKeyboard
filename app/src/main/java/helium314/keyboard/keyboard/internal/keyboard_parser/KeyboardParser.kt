@@ -36,9 +36,15 @@ import kotlin.math.roundToInt
  */
 class KeyboardParser(private val params: KeyboardParams, private val context: Context) {
     private val defaultLabelFlags = when {
-        params.mId.element.isAlphabet -> params.mLocaleKeyboardInfos.labelFlags
+        params.mId.element.isAlphabet -> {
+            val base = params.mLocaleKeyboardInfos.labelFlags
+            // Keep English & Latin keys completely clean of noisy corner hints;
+            // show subtle merged-letter hints only on Persian / Sorani
+            if (params.mId.locale.language in setOf("en", "tr", "ku"))
+                base or Key.LABEL_FLAGS_DISABLE_HINT_LABEL
+            else base
+        }
         // reproduce the no-hints in symbol layouts
-        // todo: add setting? or put it in TextKeyData to happen only if no label flags specified explicitly?
         params.mId.element.isAlphaOrSymbol -> Key.LABEL_FLAGS_DISABLE_HINT_LABEL
         else -> 0
     }
@@ -102,11 +108,10 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
 
         val numberRow = getNumberRow()
         addNumberRowOrPopupKeys(baseKeys, numberRow)
-        if (element.isAlphabet)
-            addSymbolPopupKeys(baseKeys)
-        if (element.isAlphaOrSymbol && params.mId.numberRowEnabled) {
-            val newLabelFlags = defaultLabelFlags or
-                    if (Settings.getValues().mShowNumberRowHints) 0 else Key.LABEL_FLAGS_DISABLE_HINT_LABEL
+        // Do NOT overlay symbol layout hints onto alphabet keys (prevents 'delete'/'shift'/duplicate digit hints)
+        // Only show top number row on Alphabet layouts; hide duplicate number row on !#1 and !?# symbol pages
+        if (element.isAlphabet && params.mId.numberRowEnabled) {
+            val newLabelFlags = defaultLabelFlags or Key.LABEL_FLAGS_DISABLE_HINT_LABEL
             baseKeys.add(0, numberRow.mapTo(mutableListOf()) { it.copy(newLabelFlags = newLabelFlags) })
         }
         if (!params.mAllowRedundantPopupKeys)
@@ -248,7 +253,21 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             )
             baseKeys.removeAt(baseKeys.lastIndex)
         }
-        // add zwnj key next to space if necessary
+        // Smart Sticky Punctuation key left of Space on standard Alphabet mode
+        if (params.mId.element.isAlphabet
+            && params.mId.mode != helium314.keyboard.keyboard.KeyboardMode.EMAIL
+            && params.mId.mode != helium314.keyboard.keyboard.KeyboardMode.URL
+        ) {
+            val stickyKey = com.kam.keyboard.ext.ui.StickyPunctuationManager.createStickyKeyData(
+                context,
+                params.mId.subtype.isRtlSubtype
+            )
+            functionalKeysBottom.replaceFirst(
+                { it.label == KeyLabel.COMMA || it.groupId == KeyData.GROUP_COMMA },
+                { stickyKey }
+            )
+        }
+        // Place ZWNJ key to the right of Space (between Space and Period: !#1 | Sticky | Space | ZWNJ | . | Enter)
         val spaceIndex = functionalKeysBottom.indexOfFirst { it.label == KeyLabel.SPACE && it.width <= 0 } // width could be 0 or -1
         if (spaceIndex >= 0) {
             if (params.mLocaleKeyboardInfos.hasZwnjKey && params.mId.element.isAlphabet) {
@@ -307,13 +326,15 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         val localizedNumbers = params.mLocaleKeyboardInfos.localizedNumberKeys
         if (localizedNumbers?.size != 10) return row
         if (Settings.getValues().mLocalizedNumberRow) {
-            // replace 0-9 with localized numbers, and move latin number into popup
+            val isPersian = params.mId.locale.language == "fa"
+            // replace 0-9 with localized numbers, and move latin number + common Persian fractions/superscripts into popup
             for (i in row.indices) {
                 val key = row[i]
                 val number = key.label.toIntOrNull() ?: continue
+                val extraPopups = if (isPersian) getPersianNumberPopups(number) else listOf(key.label)
                 when (number) {
-                    0 -> row[i] = key.copy(newLabel = localizedNumbers[9], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(listOf(key.label)).merge(key.popup))
-                    in 1..9 -> row[i] = key.copy(newLabel = localizedNumbers[number - 1], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(listOf(key.label)).merge(key.popup))
+                    0 -> row[i] = key.copy(newLabel = localizedNumbers[9], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(extraPopups), newGroupId = KeyData.GROUP_NO_DEFAULT_POPUP)
+                    in 1..9 -> row[i] = key.copy(newLabel = localizedNumbers[number - 1], newCode = KeyCode.UNSPECIFIED, newPopup = SimplePopups(extraPopups), newGroupId = KeyData.GROUP_NO_DEFAULT_POPUP)
                 }
             }
         } else {
@@ -335,6 +356,20 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         "pcqwerty" -> true
         "lao", "thai", "korean_sebeolsik_390", "korean_sebeolsik_final" -> params.mPopupKeyOrder.contains(POPUP_KEYS_LAYOUT)
         else -> false
+    }
+
+    private fun getPersianNumberPopups(digit: Int): List<String> = when (digit) {
+        1 -> listOf("1", "۱/۲", "۱/۳", "۱/۴", "¹")
+        2 -> listOf("2", "۲/۳", "۲/۵", "²")
+        3 -> listOf("3", "۳/۴", "۳/۵", "³")
+        4 -> listOf("4", "۴/۵", "⁴")
+        5 -> listOf("5", "۵/۶", "⁵")
+        6 -> listOf("6", "۶/۷", "⁶")
+        7 -> listOf("7", "۷/۸", "⁷")
+        8 -> listOf("8", "۸/۹", "⁸")
+        9 -> listOf("9", "⁹")
+        0 -> listOf("0", "٪", "٫", "⁰")
+        else -> listOf(digit.toString())
     }
 
     companion object {

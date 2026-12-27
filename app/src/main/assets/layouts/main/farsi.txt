@@ -1,34 +1,116 @@
-ض
-ص
-ث
-ق
-ف
-غ
-ع
-ه
-خ
-ح
-ج
-
-ش
-س
-ی
-ب
-ل
-ا
-ت
-ن
-م
-ک
-گ
-
-ظ
-ط
-ژ
-ز
-ر
-ذ
-د
-پ
-و
-چ
+[
+  [
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ض" },
+      "default": { "label": "ص", "popup": { "main": { "label": "ض" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ْ", "code": 1618 },
+      "default": { "label": "ث" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ٌ", "code": 1612 },
+      "default": { "label": "ق" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ٍ", "code": 1613 },
+      "default": { "label": "ف" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "غ" },
+      "default": { "label": "ع", "popup": { "main": { "label": "غ" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ة", "popup": { "relevant": [{ "label": "هٔ" }] } },
+      "default": { "label": "ه", "popup": { "main": { "label": "ة" }, "relevant": [{ "label": "هٔ" }] } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ً", "code": 1611 },
+      "default": { "label": "خ" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ُ", "code": 1615 },
+      "default": { "label": "ح" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ِ", "code": 1616 },
+      "default": { "label": "ج" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌َ", "code": 1614 },
+      "default": { "label": "چ" }
+    }
+  ],
+  [
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "◌ّ", "code": 1617 },
+      "default": { "label": "ش" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ي" },
+      "default": { "label": "س" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ئ" },
+      "default": { "label": "ی", "popup": { "main": { "label": "ئ" }, "relevant": [{ "label": "ي" }] } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "إ" },
+      "default": { "label": "ب" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "أ" },
+      "default": { "label": "ل" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "آ", "popup": { "relevant": [{ "label": "أ" }, { "label": "إ" }] } },
+      "default": { "label": "ا", "popup": { "main": { "label": "آ" }, "relevant": [{ "label": "أ" }, { "label": "إ" }] } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ة" },
+      "default": { "label": "ت", "popup": { "main": { "label": "ة" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "«" },
+      "default": { "label": "ن" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "»" },
+      "default": { "label": "م" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ء" },
+      "default": { "label": "پ" }
+    }
+  ],
+  [
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ظ" },
+      "default": { "label": "ط", "popup": { "main": { "label": "ظ" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ژ" },
+      "default": { "label": "ز", "popup": { "main": { "label": "ژ" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ـ" },
+      "default": { "label": "ر" }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ذ" },
+      "default": { "label": "د", "popup": { "main": { "label": "ذ" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ؤ" },
+      "default": { "label": "و", "popup": { "main": { "label": "ؤ" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ك" },
+      "default": { "label": "ک", "popup": { "main": { "label": "ك" } } }
+    },
+    { "$": "shift_state_selector",
+      "manualOrLocked": { "label": "ء" },
+      "default": { "label": "گ" }
+    }
+  ]
+]

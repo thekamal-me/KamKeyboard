@@ -821,7 +821,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             spaceText = l != null ? l : layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
         }
         else
-            spaceText = layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
+            spaceText = com.kam.keyboard.ext.theme.KamTypography.formatSpacebarLabel(
+                    keyboard.mId.getSubtype(),
+                    layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width));
         paint.setTypeface(KeyboardTypeface.resolve(spaceText, Typeface.DEFAULT));
         // Draw language text with shadow
         final float descent = paint.descent();

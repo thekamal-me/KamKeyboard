@@ -339,8 +339,13 @@ public class KeyboardView extends View {
         params.mAnimAlpha = Constants.Color.ALPHA_OPAQUE;
 
         if (!key.isSpacer()) {
-            final Drawable background = key.selectBackgroundDrawable(
-                    mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
+            final Keyboard kb = getKeyboard();
+            final boolean isCapsLockedShift = key.isShift() && kb != null
+                    && kb.mId.getElement() == KeyboardElement.ALPHABET_SHIFT_LOCKED;
+            final Drawable background = isCapsLockedShift
+                    ? mActionKeyBackground
+                    : key.selectBackgroundDrawable(
+                            mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
             onDrawKeyBackground(key, canvas, background);
         }
         onDrawKeyTopVisuals(key, canvas, paint, params);
@@ -433,7 +438,7 @@ public class KeyboardView extends View {
                 else if (this instanceof EmojiPageKeyboardView)
                     paint.setColor(mColors.get(ColorType.EMOJI_KEY_TEXT));
                 else if (this instanceof PopupKeysKeyboardView)
-                    paint.setColor(mColors.get(ColorType.POPUP_KEY_TEXT));
+                    paint.setColor(key.isPressed() ? Color.WHITE : mColors.get(ColorType.POPUP_KEY_TEXT));
                 else
                     paint.setColor(key.selectTextColor(params));
                 // Set a drop shadow for the text if the shadow radius is positive value.
@@ -461,7 +466,7 @@ public class KeyboardView extends View {
         if (hintLabel != null && mShowsHints) {
             paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
             paint.setColor(key.selectHintTextColor(params));
-            paint.setTypeface(KeyboardTypeface.resolve(hintLabel, Typeface.DEFAULT_BOLD));
+            paint.setTypeface(KeyboardTypeface.resolve(hintLabel, Typeface.DEFAULT));
             blendAlpha(paint, params.mAnimAlpha);
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
@@ -639,10 +644,14 @@ public class KeyboardView extends View {
         if (key.hasActionKeyBackground()) {
             mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
         } else if (key.isShift() && keyboard != null) {
-            if (keyboard.mId.getElement().isAlphabetShifted())
+            if (keyboard.mId.getElement() == KeyboardElement.ALPHABET_SHIFT_LOCKED)
+                mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
+            else if (keyboard.mId.getElement().isAlphabetShifted())
                 mColors.setColor(icon, ColorType.SHIFT_KEY_ICON);
             else
                 mColors.setColor(icon, ColorType.KEY_ICON); // normal key if not shifted
+        } else if (this instanceof PopupKeysKeyboardView && key.isPressed()) {
+            mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
         } else if (key.getBackgroundType() != Key.BACKGROUND_TYPE_NORMAL) {
             mColors.setColor(icon, ColorType.KEY_ICON);
         } else if (this instanceof PopupKeysKeyboardView) {

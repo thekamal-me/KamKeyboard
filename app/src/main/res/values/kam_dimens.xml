@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soft balanced native Regular key letters (21sp) & ultra-subtle merged-letter hints (10sp) -->
+    <dimen name="kam_key_letter_size">21sp</dimen>
+    <dimen name="kam_key_label_size">13.5sp</dimen>
+    <dimen name="kam_key_hint_letter_size">10sp</dimen>
+</resources>

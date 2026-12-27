@@ -28,7 +28,8 @@ punctuation !autoColumnOrder!8 \؟ ! ، ٫ ؍ : ؛ ; : | - @ _ # * ٪ & ^
 
 [labels]
 alphabet: ئ‌پ‌گ
-symbol: ٣٢١؟
+symbol: !#1
+shift_symbol: ۱/۲
 comma: ،
 question: ؟
 

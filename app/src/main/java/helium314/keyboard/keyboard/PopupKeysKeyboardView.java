@@ -77,21 +77,39 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
         }
     }
 
+    private final Paint mPopupHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF mPopupHighlightRect = new android.graphics.RectF();
+    private static final int POPUP_HIGHLIGHT_NAVY = 0xFF4A5D9E; // Gboard #4A5D9E selection circle/pill
+
+    @Override
+    protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
+            @NonNull final Drawable background) {
+        if (!key.isPressed() || key.isSpacer()) {
+            return;
+        }
+        final float w = key.getDrawWidth();
+        final float h = key.getHeight();
+        final float inset = getResources().getDisplayMetrics().density * 3f;
+        final float diameter = Math.min(w, h) - inset * 2f;
+        mPopupHighlightPaint.setColor(POPUP_HIGHLIGHT_NAVY);
+        if (w <= h * 1.25f) {
+            // Crisp circular highlight for single character / fraction
+            canvas.drawCircle(w * 0.5f, h * 0.5f, Math.max(diameter * 0.5f, 4f), mPopupHighlightPaint);
+        } else {
+            // Smooth pill highlight for wider multi-char items (e.g. fractions ۴/۵)
+            mPopupHighlightRect.set(inset, inset, w - inset, h - inset);
+            final float r = mPopupHighlightRect.height() * 0.5f;
+            canvas.drawRoundRect(mPopupHighlightRect, r, r, mPopupHighlightPaint);
+        }
+    }
+
     @Override
     protected void onDrawKeyTopVisuals(@NonNull final Key key, @NonNull final Canvas canvas,
             @NonNull final Paint paint, @NonNull final KeyDrawParams params) {
-        if (!key.isSpacer() || !(key instanceof PopupKeysKeyboard.PopupKeyDivider)
-                || mDivider == null) {
-            super.onDrawKeyTopVisuals(key, canvas, paint, params);
+        if (key.isSpacer()) {
             return;
         }
-        final int keyWidth = key.getDrawWidth();
-        final int keyHeight = key.getHeight();
-        final int iconWidth = Math.min(mDivider.getIntrinsicWidth(), keyWidth);
-        final int iconHeight = mDivider.getIntrinsicHeight();
-        final int iconX = (keyWidth - iconWidth) / 2; // Align horizontally center
-        final int iconY = (keyHeight - iconHeight) / 2; // Align vertically center
-        drawIcon(canvas, mDivider, iconX, iconY, iconWidth, iconHeight);
+        super.onDrawKeyTopVisuals(key, canvas, paint, params);
     }
 
     @Override

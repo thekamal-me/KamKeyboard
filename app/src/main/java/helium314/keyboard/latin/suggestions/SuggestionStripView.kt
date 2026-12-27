@@ -116,30 +116,36 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val toolbarContainer: View = findViewById(R.id.toolbar_container)
     private val pinnedKeys: ViewGroup = findViewById(R.id.pinned_keys)
     private val suggestionsStrip: ViewGroup = findViewById(R.id.suggestions_strip)
+    private val symbolShortcutsBar: LinearLayout = findViewById(R.id.kam_symbol_shortcuts_bar)
     private val toolbarExpandKey = findViewById<ImageButton>(R.id.suggestions_strip_toolbar_key)
     private val incognitoIcon = KeyboardIconsSet.instance.getNewDrawable(ToolbarKey.INCOGNITO.name, context)
     private val toolbarArrowIcon = KeyboardIconsSet.instance.getNewDrawable(KeyboardIconsSet.NAME_TOOLBAR_KEY, context)
-    private val defaultToolbarBackground: Drawable = toolbarExpandKey.background
+    private val defaultToolbarBackground: Drawable? = toolbarExpandKey.background
     private val enabledToolKeyBackground = GradientDrawable()
     private var direction = 1 // 1 if LTR, -1 if RTL
+    private var isToolbarExpandedState = false
+    private var isSymbolShortcutMode = false
 
-    private val toolbarKeyLayoutParams = LinearLayout.LayoutParams(
-        resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width),
-        LinearLayout.LayoutParams.MATCH_PARENT
-    )
+    private val edgeKeyMinWidth = resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width)
+    private fun newWeightedKeyLayoutParams() = LinearLayout.LayoutParams(
+        0,
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        1f
+    ).apply {
+        minimumWidth = edgeKeyMinWidth
+    }
 
     init {
         val colors = Settings.getValues().mColors
 
-        // expand key
-        // weird way of setting size (default is config_suggestions_strip_edge_key_width)
-        // but better not change it or people will complain
-        val toolbarHeight = min(toolbarExpandKey.layoutParams.height, resources.getDimension(R.dimen.config_suggestions_strip_height).toInt())
-        toolbarExpandKey.layoutParams.height = toolbarHeight
-        toolbarExpandKey.layoutParams.width = toolbarHeight // we want it square
-        colors.setBackground(toolbarExpandKey, ColorType.STRIP_BACKGROUND) // necessary because background is re-used for defaultToolbarBackground
-        colors.setColor(toolbarExpandKey, ColorType.TOOL_BAR_EXPAND_KEY)
-        colors.setColor(toolbarExpandKey.background, ColorType.TOOL_BAR_EXPAND_KEY_BACKGROUND)
+        // Clean flat expand/collapse icon styled identically to toolbar keys (no dark circle)
+        toolbarExpandKey.layoutParams = LinearLayout.LayoutParams(
+            edgeKeyMinWidth,
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0f
+        )
+        colors.setBackground(toolbarExpandKey, ColorType.STRIP_BACKGROUND)
+        colors.setColor(toolbarExpandKey, ColorType.TOOL_BAR_KEY)
 
         // background indicator for pinned keys
         val color = colors.get(ColorType.TOOL_BAR_KEY_ENABLED_BACKGROUND) or -0x1000000 // ignore alpha (in Java this is more readable 0xFF000000)
@@ -152,16 +158,16 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             setToolbarVisibility(true)
         }
 
-        // toolbar keys setup (no need to hide them any more when locked, because then suggestion strip is gone anyway
+        // toolbar keys setup — each button receives its own weighted LayoutParams for uniform full-width distribution
         for (key in getEnabledToolbarKeys(context.prefs())) {
             val button = createToolbarKey(context, key)
-            button.layoutParams = toolbarKeyLayoutParams
+            button.layoutParams = newWeightedKeyLayoutParams()
             setupKey(button, colors)
             toolbar.addView(button)
         }
         for (pinnedKey in getPinnedToolbarKeys(context.prefs())) {
             val button = createToolbarKey(context, pinnedKey)
-            button.layoutParams = toolbarKeyLayoutParams
+            button.layoutParams = newWeightedKeyLayoutParams()
             setupKey(button, colors)
             pinnedKeys.addView(button)
             val pinnedKeyInToolbar = toolbar.findViewWithTag<View>(pinnedKey)
@@ -169,8 +175,6 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
                 pinnedKeyInToolbar.background = enabledToolKeyBackground
         }
         toolbarContainer.doOnNextLayout {
-            // set min with of the toolbar so the weight of the toolbar keys actually does something
-            // todo: results in requestLayout() improperly called by android.widget.LinearLayout during layout: running second layout pass
             toolbar.minimumWidth = toolbarContainer.width
         }
 
@@ -226,9 +230,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     fun setToolbarVisibility(toolbarVisible: Boolean) {
-        pinnedKeys.isVisible = !toolbarVisible
-        suggestionsStrip.isVisible = !toolbarVisible
-        toolbarContainer.isVisible = toolbarVisible
+        isToolbarExpandedState = toolbarVisible
+        applyStripLayoutDistribution()
 
         if (DEBUG_SUGGESTIONS) {
             for (view in debugInfoViews) {
@@ -237,6 +240,103 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
+    }
+
+    /**
+     * Switches top bar into quick symbol shortcuts (`$ _ # ، @ :`) when `!?#` (`1/2`, `2/2`) symbol pages are open,
+     * and restores the uniform toolbar / suggestion strip otherwise.
+     */
+    fun setSymbolShortcutMode(active: Boolean, isRtlLanguage: Boolean) {
+        isSymbolShortcutMode = active
+        if (active) {
+            populateSymbolShortcutsBar(isRtlLanguage)
+        }
+        applyStripLayoutDistribution()
+    }
+
+    private fun populateSymbolShortcutsBar(isRtlLanguage: Boolean) {
+        symbolShortcutsBar.removeAllViews()
+        symbolShortcutsBar.layoutDirection = LAYOUT_DIRECTION_LTR
+        val colors = Settings.getValues().mColors
+        val symbols = listOf("$", "_", "#", if (isRtlLanguage) "،" else ",", "@", ":")
+        for (sym in symbols) {
+            val tv = TextView(context, null, R.attr.suggestionWordStyle).apply {
+                text = sym
+                gravity = android.view.Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextColor(colors.get(ColorType.KEY_TEXT))
+                typeface = com.kam.keyboard.ext.theme.KamTypography.getInter(context)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                colors.setBackground(this, ColorType.STRIP_BACKGROUND)
+                setOnClickListener {
+                    AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(
+                        sym.codePointAt(0), this@SuggestionStripView, HapticEvent.KEY_PRESS
+                    )
+                    if (::listener.isInitialized) {
+                        listener.onCodeInput(
+                            sym.codePointAt(0),
+                            Constants.SUGGESTION_STRIP_COORDINATE,
+                            Constants.SUGGESTION_STRIP_COORDINATE,
+                            false
+                        )
+                    }
+                }
+            }
+            symbolShortcutsBar.addView(tv)
+        }
+    }
+
+    private fun applyStripLayoutDistribution() {
+        val settingsValues = Settings.getValues()
+        if (isSymbolShortcutMode) {
+            symbolShortcutsBar.isVisible = true
+            toolbarContainer.isVisible = false
+            suggestionsStrip.isVisible = false
+            pinnedKeys.isVisible = false
+            toolbarExpandKey.isVisible = false
+            return
+        }
+
+        symbolShortcutsBar.isVisible = false
+        val toolbarIsExpandable = settingsValues.mToolbarMode == ToolbarMode.EXPANDABLE
+        toolbarExpandKey.isVisible = settingsValues.mIncognitoModeEnabled || toolbarIsExpandable
+
+        if (isToolbarExpandedState) {
+            toolbarContainer.isVisible = true
+            suggestionsStrip.isVisible = false
+            pinnedKeys.isVisible = false
+            (toolbarExpandKey.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.width = edgeKeyMinWidth
+                lp.weight = 0f
+                toolbarExpandKey.layoutParams = lp
+            }
+        } else {
+            toolbarContainer.isVisible = false
+            val hasActiveSuggestions = isExternalSuggestionVisible || suggestedWords.wordCountToShow > 0
+            if (hasActiveSuggestions) {
+                suggestionsStrip.isVisible = true
+                pinnedKeys.isVisible = false
+                (toolbarExpandKey.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.width = edgeKeyMinWidth
+                    lp.weight = 0f
+                    toolbarExpandKey.layoutParams = lp
+                }
+            } else {
+                // Idle state: hide empty middle suggestion gap so expand button + pinned icons distribute uniformly across 100% width
+                suggestionsStrip.isVisible = false
+                pinnedKeys.isVisible = true
+                (pinnedKeys.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.width = 0
+                    lp.weight = 1f
+                    pinnedKeys.layoutParams = lp
+                }
+                (toolbarExpandKey.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.width = (edgeKeyMinWidth * 1.25f).toInt()
+                    lp.weight = 0f
+                    toolbarExpandKey.layoutParams = lp
+                }
+            }
+        }
     }
 
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
@@ -263,7 +363,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             suggestionsStrip.addView(wrapper)
 
             val closeButton = createToolbarKey(context, ToolbarKey.CLOSE_HISTORY)
-            closeButton.layoutParams = toolbarKeyLayoutParams
+            closeButton.layoutParams = LinearLayout.LayoutParams(edgeKeyMinWidth, LinearLayout.LayoutParams.MATCH_PARENT)
             setupKey(closeButton, Settings.getValues().mColors)
             closeButton.setOnClickListener {
                 listener.removeExternalSuggestions()
@@ -297,7 +397,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         super.onVisibilityChanged(view, visibility)
         // workaround for a bug with inline suggestions views that just keep showing up otherwise, https://github.com/HeliBorg/HeliBoard/pull/386
         if (view === this)
-            suggestionsStrip.visibility = visibility
+            applyStripLayoutDistribution()
     }
 
     override fun onDetachedFromWindow() {
@@ -375,7 +475,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
                 addPinnedKey(context.prefs(), tag)
             } else {
                 removePinnedKey(context.prefs(), tag)
-                toolbar.findViewWithTag<View>(tag).background = defaultToolbarBackground.constantState?.newDrawable(resources)
+                toolbar.findViewWithTag<View>(tag).background = defaultToolbarBackground?.constantState?.newDrawable(resources)
                 pinnedKeys.removeView(pinnedKeyView)
             }
         }
@@ -499,9 +599,15 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     fun updateVoiceKey() {
-        val show = Settings.getValues().mShowsVoiceInputKey
-        toolbar.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = show
-        pinnedKeys.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = show
+        // Kam Keyboard includes its own built-in Inline Voice Bar (SpeechRecognizer)
+        toolbar.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = true
+        pinnedKeys.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = true
+
+        // Hide BYOK AI Editor icon automatically when no API key is configured or in Incognito mode
+        val showAi = !Settings.getValues().mIncognitoModeEnabled &&
+            com.kam.keyboard.ext.bridge.KamExtensionBridge.isAiConfigured(context)
+        toolbar.findViewWithTag<View>(ToolbarKey.AI_ASSISTANT)?.isVisible = showAi
+        pinnedKeys.findViewWithTag<View>(ToolbarKey.AI_ASSISTANT)?.isVisible = showAi
     }
 
     private fun updateKeys() {
@@ -518,8 +624,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable) null else this)
-        pinnedKeys.visibility = suggestionsStrip.visibility
         isExternalSuggestionVisible = false
+        applyStripLayoutDistribution()
     }
 
     private fun addKeyToPinnedKeys(pinnedKey: ToolbarKey) {
@@ -532,7 +638,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         copy.scaleY = original.scaleY
         copy.contentDescription = original.contentDescription
         copy.setImageDrawable(original.drawable)
-        copy.layoutParams = original.layoutParams
+        copy.layoutParams = newWeightedKeyLayoutParams()
         copy.isActivated = original.isActivated
         setupKey(copy, Settings.getValues().mColors)
         pinnedKeys.addView(copy)
@@ -541,7 +647,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private fun setupKey(view: ImageButton, colors: Colors) {
         view.setOnClickListener(this)
         view.setOnLongClickListener(this)
-        (view.layoutParams as LinearLayout.LayoutParams).weight = 1f
+        (view.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            if (lp.width == 0) lp.weight = 1f
+        }
         colors.setColor(view, ColorType.TOOL_BAR_KEY)
         colors.setBackground(view, ColorType.STRIP_BACKGROUND)
     }

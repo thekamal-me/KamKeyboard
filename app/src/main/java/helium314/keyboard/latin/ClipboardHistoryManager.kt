@@ -72,6 +72,8 @@ class ClipboardHistoryManager(
     //  care about other clip items than first?
     private fun fetchPrimaryClip() {
         if (tempPrimaryClip) return // avoid updating history
+        // Dual Incognito Guard: pause clipboard history recording while Incognito is active
+        if (latinIME.mSettings.current.mIncognitoModeEnabled) return
         val clipData = clipboardManager.primaryClip ?: return
         if (clipData.itemCount == 0) return
         val clipItem = clipData.getItemAt(0) ?: return
@@ -81,6 +83,8 @@ class ClipboardHistoryManager(
         if (description.hasMimeType("text/*")) {
             val content = clipItem.coerceToText(latinIME)
             if (TextUtils.isEmpty(content)) return
+            // OpSec Zero-Leak Guard: do not record sensitive API keys / tokens
+            if (com.kam.keyboard.ext.security.KamOpSecGuard.shouldBlock(latinIME, content)) return
             clipboardDao?.addClip(timeStamp, false, content.toString())
         } else if (maySaveFromUri(clipItem.uri, latinIME)) {
             clipboardDao?.addClipUri(timeStamp, false, clipItem.uri, description, latinIME)
@@ -185,6 +189,7 @@ class ClipboardHistoryManager(
 
         // get the content, or return null
         if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
+        if (latinIME.mSettings.current.mIncognitoModeEnabled) return null
         if (dontShowCurrentSuggestion) return null
         if (parent == null) return null
         val clipData = clipboardManager.primaryClip ?: return null

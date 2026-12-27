@@ -211,6 +211,7 @@ object SubtypeSettings {
         reloadSystemLocales(context)
 
         loadResourceSubtypes(context.resources)
+        com.kam.keyboard.ext.locale.KamLocaleManager.ensureFirstInstallDefaultSubtypes(context, resourceSubtypesByLocale)
         loadAdditionalSubtypes(context.prefs())
         loadEnabledSubtypes(context)
     }
@@ -218,18 +219,8 @@ object SubtypeSettings {
     @Suppress("SameReturnValue")
     private fun getDefaultEnabledSubtypes(): List<InputMethodSubtype> {
         if (systemSubtypes.isNotEmpty()) return systemSubtypes
-        val subtypes = systemLocales.mapNotNull { locale ->
-            val subtypesOfLocale = resourceSubtypesByLocale[locale]
-            // get best match
-                ?: LocaleUtils.getBestMatch(locale, resourceSubtypesByLocale.keys) {it}?.let { resourceSubtypesByLocale[it] }
-            subtypesOfLocale?.firstOrNull()
-        }
-        if (subtypes.isEmpty()) {
-            // hardcoded fallback to en-US for weird cases
-            systemSubtypes.add(resourceSubtypesByLocale[Locale.US]!!.first())
-        } else {
-            systemSubtypes.addAll(subtypes)
-        }
+        val defaults = com.kam.keyboard.ext.locale.KamLocaleManager.resolveDefaultFallbackSubtypes(resourceSubtypesByLocale)
+        systemSubtypes.addAll(defaults)
         return systemSubtypes
     }
 

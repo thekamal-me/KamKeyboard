@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kam_subtype_ku">کردی (کورمانجی)</string>
+    <string name="kam_subtype_ckb">کردی (سورانی)</string>
+
+    <string name="kam_ui_language_title">زبان رابط کاربری برنامه</string>
+    <string name="kam_ui_language_system">پیش‌فرض سیستم‌عامل (خودکار)</string>
+
+    <string name="kam_menu_settings">تنظیمات</string>
+    <string name="kam_menu_languages">زبان‌ها</string>
+    <string name="kam_menu_layouts">چیدمان‌ها</string>
+    <string name="kam_menu_themes">پوسته‌ها</string>
+    <string name="kam_menu_resize">اندازه</string>
+    <string name="kam_menu_modes">حالت‌ها</string>
+    <string name="kam_menu_incognito">ناشناس</string>
+    <string name="kam_menu_reorder">چینش</string>
+
+    <string name="vault">یادداشت دائمی</string>
+    <string name="ai_assistant">دستیار هوش مصنوعی</string>
+    <string name="quick_menu">منو</string>
+
+    <string name="kam_voice_speak_now">Speak now</string>
+    <string name="kam_voice_listening">در حال شنیدن…</string>
+    <string name="kam_voice_tap_to_retry">لمس میکروفون برای صحبت</string>
+    <string name="kam_voice_unavailable">سرویس تشخیص گفتار در دسترس نیست</string>
+
+    <string name="kam_clip_send_laptop">ارسال به لپ‌تاپ (KamSync)</string>
+    <string name="kam_clip_send_webhook">ارسال به Webhook</string>
+    <string name="kam_clip_save_vault">ذخیره در یادداشت‌های دائمی (Vault)</string>
+    <string name="kam_clip_delete">حذف</string>
+    <string name="kam_vault_title">یادداشت‌های دائمی (Vault)</string>
+    <string name="kam_vault_cat_all">همه</string>
+    <string name="kam_vault_cat_email">ایمیل‌ها</string>
+    <string name="kam_vault_cat_link">لینک‌ها</string>
+    <string name="kam_vault_cat_note">یادداشت‌ها</string>
+    <string name="kam_vault_add">+ افزودن</string>
+    <string name="kam_vault_empty">هنوز یادداشت دائمی ثبت نشده است.</string>
+    <string name="kam_opsec_blocked">محافظ OpSec: کلید محرمانه ذخیره یا سینک نشد</string>
+
+    <string name="kam_sync_settings_title">همگام‌سازی KamSync و Webhook</string>
+    <string name="kam_sync_settings_desc">اتصال آفلاین وای‌فای/هات‌اسپات به لپ‌تاپ، اسکن QR، محافظ OpSec و وب‌هوک</string>
+    <string name="kam_sync_scan_qr">اسکن کد QR لپ‌تاپ</string>
+    <string name="kam_sync_discover_btn">کشف خودکار آی‌پی لپ‌تاپ (UDP)</string>
+    <string name="kam_sync_opsec_title">محافظ امنیتی OpSec</string>
+    <string name="kam_sync_opsec_desc">عدم ذخیره و عدم سینک کلیدهای حساس (sk-, AIza, ghp_, JWT, Private Key)</string>
+    <string name="kam_webhook_title">آدرس Webhook دلخواه</string>
+
+    <string name="kam_ai_settings_title">ویرایشگر هوش مصنوعی (BYOK)</string>
+    <string name="kam_ai_settings_desc">کلید شخصی اختیاری Gemini یا OpenAI برای اصلاح نگارش، لحن و ترجمه</string>
+    <string name="kam_ai_tab_editor">Editor</string>
+    <string name="kam_ai_tab_tone">Tone</string>
+    <string name="kam_ai_tab_translate">Translate</string>
+    <string name="kam_ai_fix_btn">اصلاح نگارش و نیم‌فاصله</string>
+    <string name="kam_ai_replace_btn">جایگزینی</string>
+    <string name="kam_ai_insert_btn">درج</string>
+    <string name="kam_ai_tone_formal">رسمی</string>
+    <string name="kam_ai_tone_friendly">صمیمی</string>
+    <string name="kam_ai_tone_concise">خلاصه</string>
+    <string name="kam_ai_tone_b2b">حرفه‌ای B2B</string>
+
+    <string name="kam_update_check_btn">Check for Update</string>
+    <string name="kam_update_title">بروزرسانی برنامه</string>
+    <string name="kam_update_desc">بررسی سرور محلی لپ‌تاپ (۲ ثانیه) و سپس GitHub Releases</string>
+</resources>

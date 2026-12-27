@@ -117,6 +117,8 @@ public interface KeyboardActionListener {
      */
     boolean onHorizontalSpaceSwipe(int steps);
     boolean onVerticalSpaceSwipe(int steps);
+    default boolean onSpaceHoldCursorMove(int steps) { return false; }
+    default boolean onQuickSpaceLanguageSwitch(int direction) { return false; }
     void onEndSpaceSwipe();
     void toggleLayout(LayoutDirective.Utility layout, int autoCapsFlags, @Nullable RecapitalizeMode recapitalizeMode);
     void onLongPressAlphaSymbolForNumpad();

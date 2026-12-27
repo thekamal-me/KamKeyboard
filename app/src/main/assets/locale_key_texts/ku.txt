@@ -1,0 +1,11 @@
+[popup_keys]
+e ê ë
+i î ı
+u û ü
+c ç
+s ş
+o ö
+a â
+
+[tlds]
+krd

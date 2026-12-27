@@ -1,0 +1,32 @@
+[
+  [
+    { "label": "+", "type": "function", "width": 0.15, "popup": { "relevant": [{ "label": "(" }, { "label": "±" }] } },
+    { "label": "۱", "type": "numeric", "width": 0.233, "popup": { "relevant": [{ "label": "1" }, { "label": "۱/۲" }, { "label": "۱/۴" }] } },
+    { "label": "۲", "type": "numeric", "width": 0.234, "popup": { "relevant": [{ "label": "2" }, { "label": "۲/۳" }] } },
+    { "label": "۳", "type": "numeric", "width": 0.233, "popup": { "relevant": [{ "label": "3" }, { "label": "۳/۴" }] } },
+    { "label": "٪", "type": "function", "width": 0.15, "popup": { "relevant": [{ "label": "%" }, { "label": "﷼" }, { "label": "$" }] } }
+  ],
+  [
+    { "label": "-", "type": "function", "width": 0.15, "popup": { "relevant": [{ "label": ")" }, { "label": "_" }] } },
+    { "label": "۴", "type": "numeric", "width": 0.233, "popup": { "relevant": [{ "label": "4" }, { "label": "۴/۵" }] } },
+    { "label": "۵", "type": "numeric", "width": 0.234, "popup": { "relevant": [{ "label": "5" }] } },
+    { "label": "۶", "type": "numeric", "width": 0.233, "popup": { "relevant": [{ "label": "6" }] } },
+    { "label": "space", "type": "function", "width": 0.15 }
+  ],
+  [
+    { "label": "*", "type": "function", "width": 0.15, "popup": { "relevant": [{ "label": "×" }, { "label": "^" }] } },
+    { "label": "۷", "type": "numeric", "width": 0.233, "popup": { "relevant": [{ "label": "7" }] } },
+    { "label": "۸", "type": "numeric", "width": 0.234, "popup": { "relevant": [{ "label": "8" }] } },
+    { "label": "۹", "type": "numeric", "width": 0.233, "popup": { "relevant": [{ "label": "9" }] } },
+    { "label": "delete", "width": 0.15 }
+  ],
+  [
+    { "label": "/", "type": "function", "width": 0.15, "popup": { "relevant": [{ "label": "÷" }] } },
+    { "label": "alpha", "width": 0.12 },
+    { "label": "symbol", "width": 0.113 },
+    { "label": "۰", "type": "numeric", "width": 0.234, "popup": { "relevant": [{ "label": "0" }] } },
+    { "label": "=", "type": "function", "width": 0.116, "popup": { "relevant": [{ "label": "≠" }, { "label": "≈" }] } },
+    { "label": ".", "type": "function", "width": 0.117, "popup": { "relevant": [{ "label": "٫" }, { "label": "،" }, { "label": ":" }] } },
+    { "label": "action", "width": 0.15 }
+  ]
+]

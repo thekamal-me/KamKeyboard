@@ -103,7 +103,16 @@ class ClipboardAdapter(
         }
 
         override fun onLongClick(view: View): Boolean {
-            clipboardHistoryManager?.toggleClipPinned(view.tag as Long)
+            val clipId = view.tag as? Long ?: return false
+            val entry = clipboardHistoryManager?.getHistoryEntryContent(clipId) ?: return false
+            com.kam.keyboard.ext.clipboard.KamClipboardPolicy.showLongPressMenu(
+                context = view.context,
+                entry = entry,
+                onDeleteConfirmed = {
+                    helium314.keyboard.latin.database.ClipboardDao.getInstance(view.context)?.deleteById(clipId)
+                    notifyDataSetChanged()
+                }
+            )
             return true
         }
     }

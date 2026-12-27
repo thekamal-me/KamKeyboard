@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ime_settings">ڕێکخستنەکانی تەختەکلیلی کام</string>
+    <string name="kam_subtype_ku">کوردی (کرمانجی)</string>
+    <string name="kam_subtype_ckb">کوردی (سۆرانی)</string>
+
+    <string name="kam_ui_language_title">زمانی ڕووکاری بەرنامە</string>
+    <string name="kam_ui_language_system">زمانی سیستەم (خۆکار)</string>
+
+    <string name="kam_menu_settings">ڕێکخستن</string>
+    <string name="kam_menu_languages">زمانەکان</string>
+    <string name="kam_menu_layouts">شێوازەکان</string>
+    <string name="kam_menu_themes">ڕووکار</string>
+    <string name="kam_menu_resize">قەبارە</string>
+    <string name="kam_menu_modes">دۆخەکان</string>
+    <string name="kam_menu_incognito">شاراوە</string>
+    <string name="kam_menu_reorder">ڕیزکردن</string>
+
+    <string name="vault">تێبینی هەمیشەیی</string>
+    <string name="ai_assistant">زیرەکی دەستکرد</string>
+    <string name="quick_menu">مێنوو</string>
+    <string name="kam_update_check_btn">Check for Update</string>
+</resources>

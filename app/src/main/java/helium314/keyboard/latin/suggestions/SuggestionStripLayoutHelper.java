@@ -302,9 +302,7 @@ final class SuggestionStripLayoutHelper {
     }
 
     private static void addDivider(final ViewGroup stripView, final View dividerView) {
-        stripView.addView(dividerView);
-        final LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)dividerView.getLayoutParams();
-        params.gravity = Gravity.CENTER;
+        // Vertical divider lines intentionally omitted for a clean modern Gboard/Samsung top bar
     }
 
     /**
@@ -323,6 +321,10 @@ final class SuggestionStripLayoutHelper {
         }
 
         final int wordCountToShow = suggestedWords.getWordCountToShow();
+        if (wordCountToShow == 0) {
+            mMoreSuggestionsAvailable = false;
+            return 0;
+        }
         final int startIndexOfMoreSuggestions = setupWordViewsAndReturnStartIndexOfMoreSuggestions(
                 suggestedWords, mSuggestionsCountInStrip);
         final TextView centerWordView = mWordViews.get(mCenterPositionInStrip);

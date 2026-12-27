@@ -140,7 +140,7 @@ object KeyLabel {
     }
 
     private fun getShiftLabel(params: KeyboardParams) = when (params.mId.element) {
-        KeyboardElement.SYMBOLS_SHIFTED -> params.mLocaleKeyboardInfos.labelSymbol
+        KeyboardElement.SYMBOLS_SHIFTED -> params.mLocaleKeyboardInfos.labelUnshiftSymbol
         KeyboardElement.SYMBOLS -> params.mLocaleKeyboardInfos.getShiftSymbolLabel(
             Settings.getInstance().isTablet)
         KeyboardElement.ALPHABET_MANUAL_SHIFTED, KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED -> "!icon/${KeyboardIconsSet.NAME_SHIFT_KEY_SHIFTED}"

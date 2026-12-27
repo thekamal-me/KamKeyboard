@@ -1,18 +1,13 @@
 [popup_keys]
-ه ﻫ|ه‍ هٔ ة
-ی ئ ي ﯨ|ى
-ا !fixedColumnOrder!5 آ ء ٱ أ إ
-ت ة
-ک ك
-و ؤ
-punctuation !fixedColumnOrder!7  ٕ|ٕ  ْ|ْ  ّ|ّ  ٌ|ٌ  ٍ|ٍ  ً|ً  ٔ|ٔ  ٖ|ٖ  ٰ|ٰ  ٓ|ٓ  ُ|ُ  ِ|ِ  َ|َ ـــ|ـ
+punctuation !fixedColumnOrder!6 ، ؟ ! " ؛ : ◌َ|َ ◌ِ|ِ ◌ُ|ُ ◌ّ|ّ ◌ً|ً ◌ْ|ْ
 « „ “ ”
 » ‚ ‘ ’ ‹ ›
 
 [labels]
-alphabet: ا‌ب‌پ
-symbol: ۳۲۱؟
-comma: ،
+alphabet: اب‌پ
+symbol: !#1
+shift_symbol: ۱/۲
+comma: ؟
 question: ؟
 
 [number_row]

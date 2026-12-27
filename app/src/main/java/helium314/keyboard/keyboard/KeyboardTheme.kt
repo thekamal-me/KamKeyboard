@@ -155,25 +155,29 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 THEME_LIGHT -> DefaultColors(
                     themeStyle,
                     hasBorders,
-                    ContextCompat.getColor(context, R.color.gesture_trail_color_lxx_light),
-                    ContextCompat.getColor(context, R.color.keyboard_background_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_background_normal_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_background_functional_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_background_normal_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_text_color_lxx_light),
-                    ContextCompat.getColor(context, R.color.key_hint_letter_color_lxx_light),
+                    "#2B64C8".toColorInt(), // Gboard Material You rich blue Enter/Action key
+                    "#EEF3F8".toColorInt(), // Ice-blue background
+                    "#FFFFFF".toColorInt(), // Pure white letter keys
+                    "#D8E6FB".toColorInt(), // Pastel blue control keys (Shift, Backspace, !#1, side keys)
+                    "#FFFFFF".toColorInt(), // Pure white Spacebar
+                    "#1C232E".toColorInt(), // Crisp soft dark key text
+                    "#9AA7B8".toColorInt(), // Subtle low-contrast merged-letter hint text
+                    "#1C232E".toColorInt(), // Suggestion & toolbar icon tint
+                    "#56657A".toColorInt(), // Spacebar language label tint
                     keyboardBackground = backgroundImage
                 )
                 THEME_DARK -> DefaultColors(
                     themeStyle,
                     hasBorders,
-                    ContextCompat.getColor(context, R.color.gesture_trail_color_lxx_dark),
-                    "#263238".toColorInt(),
-                    "#364248".toColorInt(),
-                    "#2d393f".toColorInt(),
-                    "#364248".toColorInt(),
-                    ContextCompat.getColor(context, R.color.key_text_color_lxx_dark),
-                    ContextCompat.getColor(context, R.color.key_hint_letter_color_lxx_dark),
+                    "#3B78E7".toColorInt(), // Coordinated Gboard dark-mode blue Enter/Action key
+                    "#151A22".toColorInt(), // Charcoal-navy background
+                    "#232B38".toColorInt(), // Elevated slate-navy letter keys
+                    "#2E3C54".toColorInt(), // Muted navy control keys
+                    "#232B38".toColorInt(), // Spacebar
+                    "#EBF0F7".toColorInt(), // Soft off-white key text
+                    "#738298".toColorInt(), // Subtle merged-letter hint text
+                    "#EBF0F7".toColorInt(), // Suggestion & toolbar icon tint
+                    "#9AA8BC".toColorInt(), // Spacebar language label tint
                     keyboardBackground = backgroundImage
                 )
                 THEME_HOLO_WHITE -> DefaultColors(

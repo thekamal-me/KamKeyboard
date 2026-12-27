@@ -75,7 +75,7 @@ object KeyboardTypeface {
         return if (emojiTypeface != null && text != null && isEmoji(text)) {
             emojiTypeface
         } else {
-            customTypeface() ?: defaultTypeface
+            customTypeface() ?: com.kam.keyboard.ext.theme.KamTypography.resolve(text, defaultTypeface)
         }
     }
 

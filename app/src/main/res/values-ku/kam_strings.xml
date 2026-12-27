@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ime_settings">Mîhengên Klavyeya Kam</string>
+    <string name="kam_subtype_ku">Kurdî (Kurmancî)</string>
+    <string name="kam_subtype_ckb">Kurdî (Soranî)</string>
+
+    <string name="kam_ui_language_title">Zimanê Bernameyê</string>
+    <string name="kam_ui_language_system">Zimanê Pergalê (Xweber)</string>
+
+    <string name="kam_menu_settings">Mîheng</string>
+    <string name="kam_menu_languages">Ziman</string>
+    <string name="kam_menu_layouts">Rêz</string>
+    <string name="kam_menu_themes">Dirb</string>
+    <string name="kam_menu_resize">Mezinahî</string>
+    <string name="kam_menu_modes">Mod</string>
+    <string name="kam_menu_incognito">Veşartî</string>
+    <string name="kam_menu_reorder">Rêzkirin</string>
+
+    <string name="vault">Vault</string>
+    <string name="ai_assistant">AI</string>
+    <string name="quick_menu">Menû</string>
+    <string name="kam_update_check_btn">Check for Update</string>
+</resources>

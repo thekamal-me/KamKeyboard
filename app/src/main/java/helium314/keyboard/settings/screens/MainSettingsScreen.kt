@@ -12,10 +12,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.kam.keyboard.ext.settings.KamUpdateDialog
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.SubtypeLocaleUtils.displayName
@@ -43,7 +48,10 @@ fun MainSettingsScreen(
     onClickLayouts: () -> Unit,
     onClickDictionaries: () -> Unit,
     onClickBack: () -> Unit,
+    onClickKamSync: () -> Unit = {},
+    onClickKamAi: () -> Unit = {},
 ) {
+    var showUpdateDialog by remember { mutableStateOf(false) }
     SearchSettingsScreen(
         onClickBack = onClickBack,
         title = stringResource(R.string.ime_settings),
@@ -81,13 +89,18 @@ fun MainSettingsScreen(
                         onClick = onClickGestureTyping,
                         icon = R.drawable.ic_settings_gesture
                     ) { NextScreenIcon() }
-                // we don't even show the menu if data gathering phase ended more than 2 weeks ago
-                if (JniUtils.sHaveGestureLib && System.currentTimeMillis() < END_DATE_EPOCH_MILLIS + TWO_WEEKS_IN_MILLIS)
-                    Preference(
-                        name = stringResource(R.string.gesture_data_screen),
-                        onClick = onClickDataGathering,
-                        icon = R.drawable.ic_settings_gesture
-                    ) { NextScreenIcon() }
+                Preference(
+                    name = stringResource(R.string.kam_sync_settings_title),
+                    description = stringResource(R.string.kam_sync_settings_desc),
+                    onClick = onClickKamSync,
+                    icon = R.drawable.ic_kam_sync
+                ) { NextScreenIcon() }
+                Preference(
+                    name = stringResource(R.string.kam_ai_settings_title),
+                    description = stringResource(R.string.kam_ai_settings_desc),
+                    onClick = onClickKamAi,
+                    icon = R.drawable.ic_kam_ai
+                ) { NextScreenIcon() }
                 Preference(
                     name = stringResource(R.string.settings_screen_correction),
                     onClick = onClickTextCorrection,
@@ -109,11 +122,20 @@ fun MainSettingsScreen(
                     icon = R.drawable.ic_settings_advanced
                 ) { NextScreenIcon() }
                 Preference(
+                    name = stringResource(R.string.kam_update_check_btn),
+                    description = stringResource(R.string.kam_update_desc),
+                    onClick = { showUpdateDialog = true },
+                    icon = R.drawable.ic_kam_update
+                )
+                Preference(
                     name = stringResource(R.string.settings_screen_about),
                     onClick = onClickAbout,
                     icon = R.drawable.ic_settings_about
                 ) { NextScreenIcon() }
             }
+        }
+        if (showUpdateDialog) {
+            KamUpdateDialog(onDismiss = { showUpdateDialog = false })
         }
     }
 }

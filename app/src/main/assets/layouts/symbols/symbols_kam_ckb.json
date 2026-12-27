@@ -1,0 +1,44 @@
+[
+  [
+    { "label": "!", "width": 0.1 },
+    { "label": "@", "width": 0.1 },
+    { "label": "#", "width": 0.1 },
+    { "label": "$", "width": 0.1, "popup": { "relevant": [{ "label": "€" }, { "label": "£" }, { "label": "₺" }, { "label": "¥" }] } },
+    { "label": "٪", "width": 0.1, "popup": { "relevant": [{ "label": "%" }] } },
+    { "label": "^", "width": 0.1 },
+    { "label": "&", "width": 0.1 },
+    { "label": "*", "width": 0.1 },
+    { "label": "(", "width": 0.1 },
+    { "label": ")", "width": 0.1 }
+  ],
+  [
+    { "label": "-", "width": 0.1 },
+    { "label": "_", "width": 0.1 },
+    { "label": "=", "width": 0.1 },
+    { "label": "+", "width": 0.1 },
+    { "label": "/", "width": 0.1 },
+    { "label": ":", "width": 0.1 },
+    { "label": "؛", "width": 0.1, "popup": { "relevant": [{ "label": ";" }] } },
+    { "label": "\"", "width": 0.1 },
+    { "label": "'", "width": 0.1 },
+    { "label": "\\", "width": 0.1 }
+  ],
+  [
+    { "label": "shift", "width": 0.15 },
+    { "label": "؟", "width": 0.1, "popup": { "relevant": [{ "label": "?" }] } },
+    { "label": "،", "width": 0.1, "popup": { "relevant": [{ "label": "," }] } },
+    { "label": "«", "width": 0.1 },
+    { "label": "»", "width": 0.1 },
+    { "label": "[", "width": 0.1 },
+    { "label": "]", "width": 0.1 },
+    { "label": "~", "width": 0.1 },
+    { "label": "delete", "width": 0.15 }
+  ],
+  [
+    { "label": "alpha", "width": 0.15 },
+    { "label": "!#1", "code": -205, "type": "function", "width": 0.13 },
+    { "label": "space", "width": 0.44 },
+    { "label": ".", "type": "function", "width": 0.13, "popup": { "relevant": [{ "label": "…" }] } },
+    { "label": "action", "width": 0.15 }
+  ]
+]

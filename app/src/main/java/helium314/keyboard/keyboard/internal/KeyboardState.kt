@@ -276,7 +276,7 @@ class KeyboardState(private val switchActions: SwitchActions) {
     private fun onPressAlphaSymbol(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?) {
         setLayout(
             if (mode == Mode.ALPHABET) {
-                Utility.SYMBOLS
+                Utility.NUMPAD
             } else {
                 Alphabet(shiftMode, autoCapsFlags, recapitalizeMode)
             }
@@ -319,13 +319,12 @@ class KeyboardState(private val switchActions: SwitchActions) {
             return
         }
         if (shiftMode != ShiftMode.LOCKED) {
-            // todo: it's annoying when this happens in manual shift, but in order to block it we would
-            //  need to know whether this is an update for typing a letter that pops manual shift or
-            //  moving the caret or whatever other cases. would also be nice for the space bar (and
-            //  maybe other non-letter characters?) to not pop manual shift, which is especially
-            //  confusing when space-to-alpha activates on the symbol or numpad layouts.
+            val lang = runCatching {
+                helium314.keyboard.latin.RichInputMethodManager.getInstance().currentSubtype.locale.language
+            }.getOrNull()
+            val supportsAutoCap = lang != "fa" && lang != "ckb"
             setShifted(
-                if (autoCapsFlags != Constants.TextUtils.CAP_MODE_OFF) {
+                if (supportsAutoCap && autoCapsFlags != Constants.TextUtils.CAP_MODE_OFF) {
                     ShiftMode.AUTOMATIC
                 } else {
                     ShiftMode.UNSHIFT
@@ -464,8 +463,8 @@ class KeyboardState(private val switchActions: SwitchActions) {
             }
         }
 
-        if (Constants.isLetterCode(code)) {
-            // If the code is a letter, update keyboard shift state.
+        if (Constants.isLetterCode(code) || code in 0x064B..0x0655) {
+            // If the code is a letter or Persian/Arabic diacritic, update keyboard shift state.
             updateAlphabetShiftState(autoCapsFlags, recapitalizeMode)
         } else when (code) {
             KeyCode.EMOJI -> toggleLayout(Utility.EMOJI, autoCapsFlags, recapitalizeMode)

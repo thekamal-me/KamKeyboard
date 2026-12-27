@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kam_subtype_ku">Kürtçe (Kurmanci)</string>
+    <string name="kam_subtype_ckb">Kürtçe (Sorani)</string>
+
+    <string name="kam_ui_language_title">Uygulama Dili</string>
+    <string name="kam_ui_language_system">Sistem Varsayılanı (Otomatik)</string>
+
+    <string name="kam_menu_settings">Ayarlar</string>
+    <string name="kam_menu_languages">Diller</string>
+    <string name="kam_menu_layouts">Düzenler</string>
+    <string name="kam_menu_themes">Temalar</string>
+    <string name="kam_menu_resize">Boyut</string>
+    <string name="kam_menu_modes">Modlar</string>
+    <string name="kam_menu_incognito">Gizli</string>
+    <string name="kam_menu_reorder">Sırala</string>
+
+    <string name="vault">Kasa (Vault)</string>
+    <string name="ai_assistant">AI Düzenleyici</string>
+    <string name="quick_menu">Menü</string>
+
+    <string name="kam_voice_speak_now">Speak now</string>
+    <string name="kam_clip_send_laptop">Bilgisayara Gönder (KamSync)</string>
+    <string name="kam_clip_send_webhook">Webhook\'a Gönder</string>
+    <string name="kam_clip_save_vault">Kalıcı Notlara Kaydet (Vault)</string>
+    <string name="kam_clip_delete">Sil</string>
+    <string name="kam_update_check_btn">Check for Update</string>
+</resources>

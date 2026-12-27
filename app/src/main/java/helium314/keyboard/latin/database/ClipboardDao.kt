@@ -133,6 +133,22 @@ class ClipboardDao private constructor(private val db: Database) {
         cache.add(entry)
         cache.sort()
         listener?.onClipInserted(cache.indexOf(entry))
+        enforceFifo80Limit()
+    }
+
+    private fun enforceFifo80Limit() {
+        val excess = com.kam.keyboard.ext.clipboard.KamClipboardPolicy.computeEntriesToEvict(cache)
+        if (excess.isNotEmpty()) {
+            delete(excess)
+        }
+    }
+
+    fun deleteById(id: Long) = synchronized(this) {
+        val idx = cache.indexOfFirst { it.id == id }
+        if (idx >= 0) {
+            delete(listOf(cache[idx]))
+            listener?.onClipsRemoved(idx, 1)
+        }
     }
 
     private fun updateTimestampAt(index: Int, timestamp: Long) {

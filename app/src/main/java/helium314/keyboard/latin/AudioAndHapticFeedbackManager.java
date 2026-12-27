@@ -8,6 +8,9 @@ package helium314.keyboard.latin;
 
 import android.content.Context;
 import android.media.AudioManager;
+import android.os.Build;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -18,12 +21,12 @@ import helium314.keyboard.latin.common.Constants;
 import helium314.keyboard.latin.settings.SettingsValues;
 
 /**
- * This class gathers audio feedback and haptic feedback functions.
- * <p>
- * It offers a consistent and simple interface that allows LatinIME to forget about the
- * complexity of settings and the like.
+ * Gathers audio feedback and crisp short tactile haptic feedback functions (Gboard / Samsung style).
  */
 public final class AudioAndHapticFeedbackManager {
+    private static final long CRISP_TAP_FALLBACK_MS = 12L;
+    private static final int CRISP_TAP_AMPLITUDE = 135;
+
     private AudioManager mAudioManager;
     private Vibrator mVibrator;
 
@@ -65,10 +68,31 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void vibrate(final long milliseconds) {
-        if (mVibrator == null || milliseconds <= 0) {
+        if (!hasVibrator() || milliseconds <= 0) {
             return;
         }
-        mVibrator.vibrate(milliseconds);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                VibrationEffect effect = VibrationEffect.createOneShot(milliseconds, VibrationEffect.DEFAULT_AMPLITUDE);
+                VibrationAttributes attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH);
+                mVibrator.vibrate(effect, attrs);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                mVibrator.vibrate(VibrationEffect.createOneShot(milliseconds, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                mVibrator.vibrate(milliseconds);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Fires a subtle crisp tactile tick (used for 250ms Spacebar cursor-mode confirmation, etc.).
+     */
+    public void performTickFeedback() {
+        if (mSettingsValues != null && (!mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode))) {
+            return;
+        }
+        performCrispSystemEffect(HapticEvent.GESTURE_MOVE, null);
     }
 
     private boolean reevaluateIfSoundIsOn() {
@@ -79,14 +103,7 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performAudioFeedback(final int code, final HapticEvent hapticEvent) {
-        // if mAudioManager is null, we can't play a sound anyway, so return
-        if (mAudioManager == null) {
-            return;
-        }
-        if (!mSoundOn) {
-            return;
-        }
-        if (hapticEvent != HapticEvent.KEY_PRESS) {
+        if (mAudioManager == null || !mSoundOn || hapticEvent != HapticEvent.KEY_PRESS) {
             return;
         }
         final int sound = switch (code) {
@@ -99,23 +116,56 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performHapticFeedback(final View viewToPerformHapticFeedbackOn, final HapticEvent hapticEvent) {
-        if (!mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode)) {
+        if (mSettingsValues == null || !mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode)) {
             return;
         }
         if (hapticEvent == HapticEvent.NO_HAPTICS) {
-            // Avoid surprises with the handling of HapticFeedbackConstants.NO_HAPTICS
             return;
         }
+        // Respect user-configured custom vibration duration in Settings (>= 0 ms)
         if (hapticEvent.allowCustomDuration && mSettingsValues.mKeypressVibrationDuration >= 0) {
-            vibrate(mSettingsValues.mKeypressVibrationDuration);
+            if (mSettingsValues.mKeypressVibrationDuration > 0) {
+                vibrate(mSettingsValues.mKeypressVibrationDuration);
+            }
             return;
         }
-        // Go ahead with the system default
-        if (viewToPerformHapticFeedbackOn != null) {
-            viewToPerformHapticFeedbackOn.performHapticFeedback(
+        performCrispSystemEffect(hapticEvent, viewToPerformHapticFeedbackOn);
+    }
+
+    private void performCrispSystemEffect(final HapticEvent hapticEvent, final View view) {
+        if (hasVibrator()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    final int effectId = (hapticEvent == HapticEvent.KEY_LONG_PRESS)
+                            ? VibrationEffect.EFFECT_CLICK
+                            : VibrationEffect.EFFECT_TICK;
+                    final VibrationEffect predefined = VibrationEffect.createPredefined(effectId);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        final VibrationAttributes attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH);
+                        mVibrator.vibrate(predefined, attrs);
+                    } else {
+                        mVibrator.vibrate(predefined);
+                    }
+                    return;
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    final long ms = (hapticEvent == HapticEvent.KEY_LONG_PRESS) ? 18L : CRISP_TAP_FALLBACK_MS;
+                    mVibrator.vibrate(VibrationEffect.createOneShot(ms, CRISP_TAP_AMPLITUDE));
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // Fall through to View haptic feedback or 12ms pulse
+            }
+        }
+
+        if (view != null) {
+            final boolean performed = view.performHapticFeedback(
                     hapticEvent.feedbackConstant,
                     HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (performed) {
+                return;
+            }
         }
+        vibrate(CRISP_TAP_FALLBACK_MS);
     }
 
     public void onSettingsChanged(final SettingsValues settingsValues) {

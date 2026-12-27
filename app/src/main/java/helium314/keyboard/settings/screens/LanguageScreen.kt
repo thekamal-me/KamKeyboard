@@ -61,15 +61,23 @@ fun LanguageScreen(
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
     val enabledSubtypes = SubtypeSettings.getEnabledSubtypes()
+    var showUiLangDialog by remember { mutableStateOf(false) }
+    val currentUiLangCode = remember { com.kam.keyboard.ext.locale.KamLocaleManager.getSavedUiLanguageCode(ctx) }
+    val currentUiLangLabel = com.kam.keyboard.ext.locale.KamLocaleManager.SUPPORTED_UI_OPTIONS
+        .firstOrNull { it.code == currentUiLangCode }?.nativeLabel ?: currentUiLangCode
+
     SearchScreen(
         onClickBack = onClickBack,
         title = {
             Column {
                 Text(stringResource(R.string.language_and_layouts_title))
-                Text(stringResource(
-                    R.string.text_tap_languages),
+                Text(
+                    text = stringResource(R.string.kam_ui_language_title) + ": " + currentUiLangLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable { showUiLangDialog = true }
+                        .padding(top = 2.dp)
                 )
             }
         },
@@ -81,6 +89,20 @@ fun LanguageScreen(
         },
         itemContent = { SubtypeRow(it, it in enabledSubtypes) }
     )
+    if (showUiLangDialog) {
+        helium314.keyboard.settings.dialogs.ListPickerDialog(
+            onDismissRequest = { showUiLangDialog = false },
+            title = { Text(stringResource(R.string.kam_ui_language_title)) },
+            items = com.kam.keyboard.ext.locale.KamLocaleManager.SUPPORTED_UI_OPTIONS,
+            selectedItem = com.kam.keyboard.ext.locale.KamLocaleManager.SUPPORTED_UI_OPTIONS.firstOrNull { it.code == currentUiLangCode },
+            getItemName = { if (it.code == com.kam.keyboard.ext.locale.KamLocaleManager.UI_LANG_SYSTEM) ctx.getString(R.string.kam_ui_language_system) else it.nativeLabel },
+            onItemSelected = { picked ->
+                com.kam.keyboard.ext.locale.KamLocaleManager.setSavedUiLanguageCode(ctx, picked.code)
+                showUiLangDialog = false
+                ctx.getActivity()?.recreate()
+            }
+        )
+    }
 }
 
 @Composable

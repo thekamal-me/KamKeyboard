@@ -291,6 +291,7 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun onHideWindow() {
+        com.kam.keyboard.ext.bridge.KamExtensionBridge.onInputViewHidden()
         inputView?.keyboardView?.onHideWindow()
     }
 
@@ -663,6 +664,8 @@ class KeyboardSwitcher private constructor() {
             val oldKeyboard = inputView.keyboardView.keyboard
             val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement)
             inputView.keyboardView.setKeyboard(newKeyboard)
+            val isSymbolsPage = keyboardElement == KeyboardElement.SYMBOLS || keyboardElement == KeyboardElement.SYMBOLS_SHIFTED
+            inputView.suggestionStripView.setSymbolShortcutMode(isSymbolsPage, newKeyboard.mId.subtype.isRtlSubtype)
             inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
             inputView.keyboardView.updateShortcutKey(richImm.isShortcutImeReady)

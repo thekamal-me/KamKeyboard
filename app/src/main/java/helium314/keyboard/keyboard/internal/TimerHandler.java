@@ -174,7 +174,7 @@ public final class TimerHandler extends LeakGuardHandlerWrapper<DrawingProxy>
     @Override
     public void startDoubleTapShiftKeyTimer() {
         sendMessageDelayed(obtainMessage(MSG_DOUBLE_TAP_SHIFT_KEY),
-                ViewConfiguration.getDoubleTapTimeout());
+                Math.max(ViewConfiguration.getDoubleTapTimeout(), 400));
     }
 
     @Override

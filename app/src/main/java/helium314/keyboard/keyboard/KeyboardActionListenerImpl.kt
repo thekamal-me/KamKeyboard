@@ -210,6 +210,23 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         else -> false
     }
 
+    override fun onSpaceHoldCursorMove(steps: Int): Boolean = onMoveCursorHorizontally(steps)
+
+    override fun onQuickSpaceLanguageSwitch(direction: Int): Boolean {
+        val subtypes = SubtypeSettings.getEnabledSubtypes(true)
+        if (subtypes.size <= 1 || direction == 0) return false
+        val current = RichInputMethodManager.getInstance().currentSubtype.rawSubtype
+        var wantedIndex = subtypes.indexOf(current) + if (direction > 0) 1 else -1
+        wantedIndex %= subtypes.size
+        if (wantedIndex < 0) wantedIndex += subtypes.size
+        val newSubtype = subtypes[wantedIndex]
+        if (newSubtype != current) {
+            performHapticFeedback(HapticEvent.GESTURE_MOVE)
+            keyboardSwitcher.switchToSubtype(newSubtype)
+        }
+        return true
+    }
+
     override fun onVerticalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeVertical) {
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorVertically(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)

@@ -186,6 +186,8 @@ object LocaleUtils {
         val overrideResId = when (languageTag) {
             "en-US" -> R.string.subtype_en_US
             "en-GB" -> R.string.subtype_en_GB
+            "ku" -> R.string.kam_subtype_ku
+            "ckb" -> R.string.kam_subtype_ckb
             "es-US" -> R.string.subtype_es_US
             "hi-Latn" -> R.string.subtype_hi_Latn
             "sr-Latn" -> R.string.subtype_sr_Latn

@@ -498,6 +498,7 @@ public class LatinIME extends InputMethodService implements
 
         loadSettings();
         mClipboardHistoryManager.onCreate();
+        com.kam.keyboard.ext.bridge.KamExtensionBridge.onImeCreated(this);
         mHandler.onCreate();
         mReceiver.register(this);
 
@@ -614,6 +615,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        com.kam.keyboard.ext.bridge.KamExtensionBridge.onImeDestroyed();
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -1243,6 +1245,9 @@ public class LatinIME extends InputMethodService implements
     // This method is public for testability of LatinIME, but also in the future it should
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
+        if (com.kam.keyboard.ext.bridge.KamExtensionBridge.handleKeyCode(this, event.getKeyCode())) {
+            return;
+        }
         if (KeyCode.VOICE_INPUT == event.getKeyCode()) {
             mRichImm.switchToShortcutIme(this);
         }

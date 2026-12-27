@@ -86,6 +86,11 @@ public final class KeyDrawParams {
                 attr.mLabelSize, attr.mLabelRatio, mLabelSize);
         mLargeLetterSize = selectTextSize(keySize, attr.mLargeLetterRatio, mLargeLetterSize);
         mHintLetterSize = selectTextSize(keySize, attr.mHintLetterRatio, mHintLetterSize);
+        android.content.Context ctx = helium314.keyboard.latin.settings.Settings.getCurrentContext();
+        if (ctx != null) {
+            int target12sp = ctx.getResources().getDimensionPixelSize(helium314.keyboard.latin.R.dimen.kam_key_hint_letter_size);
+            if (target12sp > 0) mHintLetterSize = target12sp;
+        }
         mShiftedLetterHintSize = selectTextSize(keySize,
                 attr.mShiftedLetterHintRatio, mShiftedLetterHintSize);
         mHintLabelSize = selectTextSize(keySize, attr.mHintLabelRatio, mHintLabelSize);
