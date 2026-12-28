@@ -49,7 +49,7 @@ open class PopupSet<T : AbstractKeyData>(
     }
 }
 
-class SimplePopups(val popupKeys: Collection<String>?) : PopupSet<AbstractKeyData>() {
+class SimplePopups(val popupKeys: Collection<String>?, val isExclusive: Boolean = false) : PopupSet<AbstractKeyData>() {
     override fun getPopupKeyLabels(params: KeyboardParams) = popupKeys?.map { KeyLabel.keyLabelToActualLabel(it, params) }
     override fun isEmpty(): Boolean = popupKeys.isNullOrEmpty()
 }

@@ -13,20 +13,27 @@
 -keepattributes SourceFile,LineNumberTable
 -dontobfuscate
 
-# Kam Keyboard isolated extension packages & kotlinx.serialization
--keepattributes *Annotation*, InnerClasses
+# Kam Keyboard isolated extension packages, Floris/JSON layout parsers & kotlinx.serialization
+-keepattributes *Annotation*, InnerClasses, Signature
 -dontnote kotlinx.serialization.AnnotationsKt
+-keep @kotlinx.serialization.Serializable class ** { *; }
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
 }
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.kam.keyboard.ext.**$$serializer { *; }
--keepclassmembers class com.kam.keyboard.ext.** {
+-keep,includedescriptorclasses class **$$serializer { *; }
+-keepclassmembers class com.kam.keyboard.** {
     *** Companion;
 }
--keepclasseswithmembers class com.kam.keyboard.ext.** {
+-keepclasseswithmembers class com.kam.keyboard.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepclassmembers class helium314.keyboard.** {
+    *** Companion;
+}
+-keepclasseswithmembers class helium314.keyboard.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

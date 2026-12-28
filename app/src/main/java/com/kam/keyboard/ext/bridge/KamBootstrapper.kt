@@ -40,6 +40,7 @@ object KamBootstrapper {
         // Wire LatinIME lifecycle to maintain LAN WebSocket sync when paired
         KamExtensionBridge.registerLifecycleHandlers(
             onCreate = { ime -> KamSyncManager.connectIfPaired(ime) },
+            onWindowShown = { ime -> KamSyncManager.onKeyboardShown(ime) },
             onDestroy = { KamSyncManager.disconnect() }
         )
 

@@ -27,7 +27,12 @@ fun createPopupKeysArray(popupSet: PopupSet<*>?, params: KeyboardParams, label: 
     // often PopupKeys are empty, so we want to avoid unnecessarily creating sets
     val popupKeysDelegate = lazy { mutableSetOf<String>() }
     val popupKeys by popupKeysDelegate
-    val types = if (params.mId.element.isAlphabet) params.mPopupKeyOrder else allPopupKeyTypes
+    val isExclusive = popupSet is helium314.keyboard.keyboard.internal.keyboard_parser.floris.SimplePopups && popupSet.isExclusive
+    val types = when {
+        isExclusive -> listOf(POPUP_KEYS_LAYOUT)
+        params.mId.element.isAlphabet -> params.mPopupKeyOrder
+        else -> allPopupKeyTypes
+    }
     types.forEach { type ->
         when (type) {
             POPUP_KEYS_NUMBER -> popupSet?.numberLabel?.let { popupKeys.add(it) }
@@ -40,10 +45,13 @@ fun createPopupKeysArray(popupSet: PopupSet<*>?, params: KeyboardParams, label: 
     if (!popupKeysDelegate.isInitialized() || popupKeys.isEmpty())
         return null
     val fco = popupKeys.firstOrNull { it.startsWith(Key.POPUP_KEYS_FIXED_COLUMN_ORDER) }
-    if (fco != null && fco.substringAfter(Key.POPUP_KEYS_FIXED_COLUMN_ORDER).toIntOrNull() != popupKeys.size - 1) {
+    if (fco != null) {
+        val requestedCols = fco.substringAfter(Key.POPUP_KEYS_FIXED_COLUMN_ORDER).toIntOrNull()
         val fcoExpected = popupKeys.size - popupKeys.count { it.startsWith("!") && it.endsWith("!") } - 1
-        if (fco.substringAfter(Key.POPUP_KEYS_FIXED_COLUMN_ORDER).toIntOrNull() != fcoExpected)
+        val isExactMultiRowGrid = requestedCols != null && requestedCols > 0 && fcoExpected > 0 && fcoExpected % requestedCols == 0
+        if (!isExactMultiRowGrid && requestedCols != fcoExpected) {
             popupKeys.remove(fco) // maybe rather adjust the number instead of remove?
+        }
     }
     if (popupKeys.size > 1 && (label == "(" || label == ")")) { // add fixed column order for that case (typically other variants of brackets / parentheses
         // not really fast, but no other way to add first in a LinkedHashSet

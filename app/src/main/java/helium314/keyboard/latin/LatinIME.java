@@ -921,10 +921,21 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        com.kam.keyboard.ext.bridge.KamExtensionBridge.onImeWindowShown(this);
         if (isInputViewShown()) {
             mKeyboardSwitcher.onWindowShown();
             setNavigationBarColor();
             workaroundForHuaweiStatusBarIssue();
+        }
+    }
+
+    public void finishComposingForShortcut() {
+        final android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
+        if (ic != null) {
+            ic.finishComposingText();
+        }
+        if (mInputLogic != null) {
+            mInputLogic.finishInput();
         }
     }
 

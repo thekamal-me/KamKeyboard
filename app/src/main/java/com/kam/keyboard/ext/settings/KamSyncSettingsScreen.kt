@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +58,7 @@ fun KamSyncSettingsScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val isWsConnected by KamSyncManager.connectionState.collectAsState()
+    val liveDetail by KamSyncManager.statusDetail.collectAsState()
 
     var refreshTick by remember { mutableIntStateOf(0) }
     val isPaired = remember(refreshTick) { KamSyncConfig.isPaired(ctx) }
@@ -65,17 +67,32 @@ fun KamSyncSettingsScreen(
     val laptopPort = remember(refreshTick) { KamSyncConfig.getPort(ctx) }
 
     var discovering by remember { mutableStateOf(false) }
+    var testingConn by remember { mutableStateOf(false) }
+    var showManualConnect by remember { mutableStateOf(false) }
+    var manualIp by remember(refreshTick) { mutableStateOf(KamSyncConfig.getIp(ctx)) }
+    var manualPort by remember(refreshTick) { mutableStateOf(KamSyncConfig.getPort(ctx).toString()) }
+    var manualToken by remember(refreshTick) { mutableStateOf(KamSyncConfig.getToken(ctx)) }
+
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var opSecEnabled by remember { mutableStateOf(KamOpSecGuard.isEnabled(ctx)) }
     var webhookInput by remember { mutableStateOf(KamSyncConfig.getWebhookUrl(ctx)) }
+
+    LaunchedEffect(Unit) {
+        if (KamSyncConfig.isPaired(ctx)) {
+            KamSyncManager.connectIfPaired(ctx)
+        }
+    }
 
     val qrLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         refreshTick++
         if (KamSyncConfig.isPaired(ctx)) {
-            KamSyncManager.connectIfPaired(ctx)
-            statusMessage = "Paired with ${KamSyncConfig.getDeviceName(ctx)} (${KamSyncConfig.getIp(ctx)})"
+            scope.launch {
+                val (_, msg) = KamSyncManager.testConnectionAndSync(ctx)
+                refreshTick++
+                statusMessage = msg
+            }
         }
     }
 
@@ -141,7 +158,8 @@ fun KamSyncSettingsScreen(
                             )
                         }
 
-                        statusMessage?.let { msg ->
+                        val effectiveStatus = statusMessage ?: liveDetail.takeIf { it.isNotBlank() }
+                        effectiveStatus?.let { msg ->
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
@@ -158,30 +176,111 @@ fun KamSyncSettingsScreen(
                             Text(stringResource(R.string.kam_sync_scan_qr))
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                if (discovering) return@OutlinedButton
-                                discovering = true
-                                statusMessage = "Broadcasting KAMSYNC_DISCOVER_V1 on UDP 8766…"
-                                scope.launch {
-                                    val found = UdpDiscoveryClient.discoverLaptop(ctx, timeoutMs = 1600)
-                                    discovering = false
-                                    refreshTick++
-                                    if (found != null) {
-                                        statusMessage = "Found ${found.deviceName} at ${found.ip}:${found.port}"
-                                        if (KamSyncConfig.isPaired(ctx)) {
-                                            KamSyncManager.disconnect()
-                                            KamSyncManager.connectIfPaired(ctx)
-                                        }
-                                    } else {
-                                        statusMessage = "No KamSync laptop found on current Wi-Fi / Hotspot"
-                                    }
-                                }
-                            },
-                            enabled = !discovering,
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(stringResource(R.string.kam_sync_discover_btn))
+                            OutlinedButton(
+                                onClick = {
+                                    if (discovering) return@OutlinedButton
+                                    discovering = true
+                                    statusMessage = "Scanning Wi-Fi & Hotspot (UDP 8766 + TCP 8765)…"
+                                    scope.launch {
+                                        val found = UdpDiscoveryClient.discoverLaptop(ctx, timeoutMs = 1700)
+                                        discovering = false
+                                        refreshTick++
+                                        if (found != null) {
+                                            manualIp = found.ip
+                                            manualPort = found.port.toString()
+                                            statusMessage = "Found ${found.deviceName} at ${found.ip}:${found.port}"
+                                            if (KamSyncConfig.isPaired(ctx)) {
+                                                val (_, connMsg) = KamSyncManager.testConnectionAndSync(ctx)
+                                                statusMessage = connMsg
+                                                refreshTick++
+                                            } else {
+                                                showManualConnect = true
+                                                statusMessage = "Found ${found.deviceName} (${found.ip}) — scan QR or paste Auth Token below."
+                                            }
+                                        } else {
+                                            statusMessage = "No KamSync laptop found on current Wi-Fi / Hotspot."
+                                        }
+                                    }
+                                },
+                                enabled = !discovering,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.kam_sync_discover_btn))
+                            }
+
+                            OutlinedButton(
+                                onClick = { showManualConnect = !showManualConnect }
+                            ) {
+                                Text(if (showManualConnect) "Hide Manual" else "Manual IP")
+                            }
+                        }
+
+                        if (showManualConnect) {
+                            OutlinedTextField(
+                                value = manualIp,
+                                onValueChange = { manualIp = it },
+                                label = { Text("Laptop LAN / Hotspot IP") },
+                                placeholder = { Text("e.g. 10.80.73.247 or 192.168.1.50") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = manualPort,
+                                    onValueChange = { manualPort = it },
+                                    label = { Text("Port") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(0.35f)
+                                )
+                                OutlinedTextField(
+                                    value = manualToken,
+                                    onValueChange = { manualToken = it },
+                                    label = { Text("KamSync Auth Token") },
+                                    placeholder = { Text("Paste token from KamSync PC") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(0.65f)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val portNum = manualPort.trim().toIntOrNull() ?: 8765
+                                    val saved = KamSyncConfig.saveManualPairing(
+                                        context = ctx,
+                                        ip = manualIp,
+                                        port = portNum,
+                                        token = manualToken
+                                    )
+                                    if (!saved) {
+                                        Toast.makeText(
+                                            ctx,
+                                            "Enter a valid local IP (10.x / 192.168.x / 172.16-31.x) and Auth Token",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        return@Button
+                                    }
+                                    refreshTick++
+                                    testingConn = true
+                                    statusMessage = "Connecting to ${manualIp.trim()}:$portNum…"
+                                    scope.launch {
+                                        val (ok, msg) = KamSyncManager.testConnectionAndSync(ctx)
+                                        testingConn = false
+                                        statusMessage = msg
+                                        refreshTick++
+                                        if (ok) showManualConnect = false
+                                    }
+                                },
+                                enabled = !testingConn,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Save & Connect Now")
+                            }
                         }
 
                         if (isPaired) {
@@ -191,13 +290,21 @@ fun KamSyncSettingsScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        KamSyncManager.connectIfPaired(ctx)
-                                        KamSyncManager.syncVaultNow(ctx)
-                                        Toast.makeText(ctx, "Syncing Vault with Laptop…", Toast.LENGTH_SHORT).show()
+                                        if (testingConn) return@OutlinedButton
+                                        testingConn = true
+                                        statusMessage = "Reconnecting & syncing Vault…"
+                                        scope.launch {
+                                            val (_, msg) = KamSyncManager.testConnectionAndSync(ctx)
+                                            KamSyncManager.syncVaultNow(ctx)
+                                            testingConn = false
+                                            statusMessage = msg
+                                            refreshTick++
+                                        }
                                     },
+                                    enabled = !testingConn,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Sync Vault Now")
+                                    Text("Reconnect & Sync")
                                 }
                                 TextButton(
                                     onClick = {

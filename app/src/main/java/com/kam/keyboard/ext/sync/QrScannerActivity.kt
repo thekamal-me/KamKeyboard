@@ -23,8 +23,12 @@ import androidx.core.content.ContextCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
+import com.google.zxing.InvertedLuminanceSource
+import com.google.zxing.LuminanceSource
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.Result
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,7 +44,13 @@ class QrScannerActivity : ComponentActivity() {
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val handled = AtomicBoolean(false)
     private val qrReader = MultiFormatReader().apply {
-        setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
+        setHints(
+            mapOf(
+                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                DecodeHintType.TRY_HARDER to true,
+                DecodeHintType.CHARACTER_SET to "UTF-8"
+            )
+        )
     }
     @android.annotation.SuppressLint("InvalidFragmentVersionForActivityResult")
     private val cameraPermLauncher = registerForActivityResult(
@@ -181,9 +191,12 @@ class QrScannerActivity : ComponentActivity() {
             }
 
             val source = PlanarYUVLuminanceSource(luma, width, height, 0, 0, width, height, false)
-            val bitmap = BinaryBitmap(HybridBinarizer(source))
-            val result = runCatching { qrReader.decodeWithState(bitmap) }.getOrNull()
-            qrReader.reset()
+            val result = tryDecodeSource(source) ?: run {
+                // Portrait camera sensors frequently deliver 90-degree rotated YUV frames
+                val rotated = rotateYuv90(luma, width, height)
+                val rotSource = PlanarYUVLuminanceSource(rotated, height, width, 0, 0, height, width, false)
+                tryDecodeSource(rotSource)
+            }
 
             val qrText = result?.text
             if (!qrText.isNullOrBlank()) {
@@ -211,6 +224,31 @@ class QrScannerActivity : ComponentActivity() {
     override fun onDestroy() {
         cameraExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun tryDecodeSource(source: LuminanceSource): Result? {
+        runCatching { qrReader.decodeWithState(BinaryBitmap(HybridBinarizer(source))) }
+            .getOrNull()?.let { qrReader.reset(); return it }
+        qrReader.reset()
+        runCatching { qrReader.decodeWithState(BinaryBitmap(GlobalHistogramBinarizer(source))) }
+            .getOrNull()?.let { qrReader.reset(); return it }
+        qrReader.reset()
+        val inverted = InvertedLuminanceSource(source)
+        runCatching { qrReader.decodeWithState(BinaryBitmap(HybridBinarizer(inverted))) }
+            .getOrNull()?.let { qrReader.reset(); return it }
+        qrReader.reset()
+        return null
+    }
+
+    private fun rotateYuv90(data: ByteArray, width: Int, height: Int): ByteArray {
+        val out = ByteArray(width * height)
+        var i = 0
+        for (x in 0 until width) {
+            for (y in height - 1 downTo 0) {
+                out[i++] = data[y * width + x]
+            }
+        }
+        return out
     }
 
     private fun dp(v: Int): Int =

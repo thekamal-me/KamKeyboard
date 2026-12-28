@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.kam.keyboard.ext.sync.KamSyncConfig
+import com.kam.keyboard.ext.sync.LanNetworkBinder
 import com.kam.keyboard.ext.sync.UdpDiscoveryClient
 import helium314.keyboard.latin.BuildConfig
 import helium314.keyboard.latin.R
@@ -78,8 +79,8 @@ object DualUpdateManager {
     suspend fun checkForUpdate(context: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
 
-        // Step 1: Check local laptop LAN server within strict 2-second timeout
-        val lanResult = withTimeoutOrNull(2000L) {
+        // Step 1: Check local laptop LAN / Hotspot server (bypasses proxy & VPN)
+        val lanResult = withTimeoutOrNull(2600L) {
             checkLaptopLanInternal(appCtx)
         }
         if (lanResult != null && lanResult.hasUpdate) {
@@ -95,7 +96,7 @@ object DualUpdateManager {
         var port = KamSyncConfig.getPort(context)
 
         if (ip.isBlank() || !KamSyncConfig.isPrivateLanIp(ip)) {
-            val discovered = UdpDiscoveryClient.discoverLaptop(context, timeoutMs = 650) ?: return null
+            val discovered = UdpDiscoveryClient.discoverLaptop(context, timeoutMs = 1500) ?: return null
             ip = discovered.ip
             port = discovered.port
         }
@@ -103,8 +104,8 @@ object DualUpdateManager {
 
         val fetched = fetchLanVersionJson(context, ip, port)
             ?: run {
-                // Stored IP may have changed on Hotspot; try quick 600ms UDP discovery inside the 2s budget
-                val rediscovered = UdpDiscoveryClient.discoverLaptop(context, timeoutMs = 600) ?: return null
+                // Stored IP may have changed on Hotspot; run dual UDP+TCP discovery
+                val rediscovered = UdpDiscoveryClient.discoverLaptop(context, timeoutMs = 1500) ?: return null
                 ip = rediscovered.ip
                 port = rediscovered.port
                 if (!KamSyncConfig.isPrivateLanIp(ip)) return null
@@ -131,6 +132,11 @@ object DualUpdateManager {
 
     private fun fetchLanVersionJson(context: Context, ip: String, port: Int): RemoteVersionInfo? {
         return runCatching {
+            val client = LanNetworkBinder.buildLanHttpClient(
+                context = context,
+                connectTimeoutMs = 1200L,
+                readTimeoutMs = 1500L
+            )
             val url = "http://$ip:$port/update/android/version.json"
             val reqBuilder = Request.Builder()
                 .url(url)
@@ -139,7 +145,7 @@ object DualUpdateManager {
             if (token.isNotBlank()) {
                 reqBuilder.header("X-Auth-Token", token)
             }
-            lanHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            client.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val body = resp.body?.string().orEmpty()
                 if (body.isBlank()) return null
@@ -302,7 +308,17 @@ object DualUpdateManager {
                 }
             }
 
-            cloudHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val dlClient = if (isLanSource) {
+                LanNetworkBinder.buildLanHttpClient(
+                    context = context,
+                    connectTimeoutMs = 4000L,
+                    readTimeoutMs = 30000L
+                )
+            } else {
+                cloudHttpClient
+            }
+
+            dlClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("Download failed (HTTP ${resp.code})")
                 }

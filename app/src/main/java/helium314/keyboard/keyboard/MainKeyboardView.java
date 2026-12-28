@@ -123,6 +123,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
     private final TimerHandler mTimerHandler;
     private final int mLanguageOnSpacebarHorizontalMargin;
+    private final com.kam.keyboard.ext.ui.TwoFingerGestureDetector mTwoFingerGestureDetector;
 
     private MainKeyboardAccessibilityDelegate mAccessibilityDelegate;
 
@@ -221,6 +222,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
         mLanguageOnSpacebarHorizontalMargin = (int) getResources().getDimension(
                 R.dimen.config_language_on_spacebar_horizontal_margin);
+        mTwoFingerGestureDetector = new com.kam.keyboard.ext.ui.TwoFingerGestureDetector(this);
     }
 
     @Override
@@ -583,6 +585,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     public boolean onTouchEvent(final MotionEvent event) {
         if (getKeyboard() == null) {
             return false;
+        }
+        if (mTwoFingerGestureDetector.onTouchEvent(event)) {
+            return true;
         }
         if (mNonDistinctMultitouchHelper != null) {
             if (event.getPointerCount() > 1 && mTimerHandler.isInKeyRepeat()) {

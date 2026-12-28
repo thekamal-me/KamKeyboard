@@ -89,7 +89,10 @@ class VaultPanelView(
 
         val syncBtn = createPillButton("⟳", cardColor, textColor) {
             onSyncVaultRequested?.invoke()
+            KeyboardSwitcher.getInstance().showToast("Syncing Vault with KamSync…", true)
             refreshList()
+            postDelayed({ refreshList() }, 750L)
+            postDelayed({ refreshList() }, 1800L)
         }
 
         val addBtn = createPillButton(context.getString(R.string.kam_vault_add), accentColor, Color.WHITE) {

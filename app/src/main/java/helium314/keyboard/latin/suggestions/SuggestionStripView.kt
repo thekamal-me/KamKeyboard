@@ -81,6 +81,12 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         fun onSwipeDownOnToolbar()
     }
 
+    private var stripInitialized = false
+    private lateinit var listener: Listener
+    private var suggestedWords: SuggestedWords = SuggestedWords.emptyInstance
+    private var startIndexOfMoreSuggestions = 0
+    private var isExternalSuggestionVisible = false // Required to disable the more suggestions if other suggestions are visible
+
     private val moreSuggestionsContainer: View
     private val wordViews = ArrayList<TextView>()
     private val debugInfoViews = ArrayList<TextView>()
@@ -145,6 +151,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             0f
         )
         colors.setBackground(toolbarExpandKey, ColorType.STRIP_BACKGROUND)
+        if (toolbarExpandKey.drawable == null) toolbarExpandKey.setImageDrawable(toolbarArrowIcon)
         colors.setColor(toolbarExpandKey, ColorType.TOOL_BAR_KEY)
 
         // background indicator for pinned keys
@@ -178,13 +185,10 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             toolbar.minimumWidth = toolbarContainer.width
         }
 
+        stripInitialized = true
         updateKeys()
     }
 
-    private lateinit var listener: Listener
-    private var suggestedWords = SuggestedWords.emptyInstance
-    private var startIndexOfMoreSuggestions = 0
-    private var isExternalSuggestionVisible = false // Required to disable the more suggestions if other suggestions are visible
     private val layoutHelper = SuggestionStripLayoutHelper(context, attrs, defStyle, wordViews, dividerViews, debugInfoViews)
     private val moreSuggestionsView = moreSuggestionsContainer.findViewById<MoreSuggestionsView>(R.id.more_suggestions_view).apply {
         val slidingListener = object : SimpleOnGestureListener() {
@@ -287,7 +291,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     private fun applyStripLayoutDistribution() {
-        val settingsValues = Settings.getValues()
+        if (!stripInitialized) return
+        val settingsValues = Settings.getValues() ?: return
         if (isSymbolShortcutMode) {
             symbolShortcutsBar.isVisible = true
             toolbarContainer.isVisible = false
@@ -374,6 +379,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
+        else applyStripLayoutDistribution()
     }
 
     fun setMoreSuggestionsHeight(remainingHeight: Int) {
@@ -623,6 +629,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             toolbarExpandKey.isVisible = toolbarIsExpandable
         }
 
+        settingsValues.mColors.setColor(toolbarExpandKey, ColorType.TOOL_BAR_KEY)
         toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable) null else this)
         isExternalSuggestionVisible = false
         applyStripLayoutDistribution()

@@ -18,15 +18,23 @@ import helium314.keyboard.latin.ClipboardHistoryEntry
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.database.ClipboardDao
 import helium314.keyboard.latin.settings.Settings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -34,87 +42,189 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Collections
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Offline LAN / Hotspot WebSocket Sync Engine (`ws://<ip>:8765/ws?token=<token>` + `X-Auth-Token`):
- * - Auto-discovers updated laptop IP via UDP 8766 when Wi-Fi or Hotspot changes
- * - Compresses outgoing screenshots/images to WebP before sending `clip_push`
- * - Places incoming `clip_push` items from laptop directly into Android ClipboardManager & 80-item SQLite history
- * - Syncs permanent notes via `vault_sync`
+ * Bidirectional Offline LAN & Mobile Hotspot Sync Engine (`KamKeyboard <-> KamSync`):
+ * - Uses [LanNetworkBinder] so sockets route directly over local Wi-Fi / Hotspot (`wlan0`, `ap0`),
+ *   bypassing 4G+/5G cellular routing, HTTP proxies, and full-tunnel VPNs.
+ * - Auto-discovers updated laptop IP via UDP 8766 + fast TCP 8765 `/api/ping` subnet sweep.
+ * - Maintains persistent WebSocket with automatic reconnect & keyboard-wakeup checks.
+ * - Includes HTTP REST fallback (`POST /api/clip-from-phone` + `GET /api/pull-phone-clips`)
+ *   so transfers succeed even if WebSocket was temporarily asleep!
  */
 object KamSyncManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
+    private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+    private val connectMutex = Mutex()
+    private val seenClipIds: MutableSet<String> =
+        Collections.synchronizedSet(object : LinkedHashSet<String>() {
+            override fun add(element: String): Boolean {
+                val added = super.add(element)
+                if (size > 120) {
+                    val it = iterator()
+                    if (it.hasNext()) {
+                        it.next()
+                        it.remove()
+                    }
+                }
+                return added
+            }
+        })
 
-    private val wsHttpClient = OkHttpClient.Builder()
-        .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS) // keep WebSocket open
-        .pingInterval(20, TimeUnit.SECONDS)
-        .build()
-
+    @Volatile
+    private var wsClient: OkHttpClient? = null
+    @Volatile
+    private var restClient: OkHttpClient? = null
     @Volatile
     private var activeSocket: WebSocket? = null
     @Volatile
     private var appCtx: Context? = null
+    @Volatile
+    private var reconnectJob: Job? = null
+    @Volatile
+    private var lastWakeCheckMs: Long = 0L
 
     private val _connectionState = MutableStateFlow(false)
     val connectionState: StateFlow<Boolean> = _connectionState
 
+    private val _statusDetail = MutableStateFlow("")
+    val statusDetail: StateFlow<String> = _statusDetail
+
     fun init(context: Context) {
-        appCtx = context.applicationContext
+        val ctx = context.applicationContext
+        appCtx = ctx
+        ensureHttpClients(ctx)
+    }
+
+    private fun ensureHttpClients(context: Context) {
+        if (wsClient == null) {
+            wsClient = LanNetworkBinder.buildLanHttpClient(
+                context = context,
+                connectTimeoutMs = 2600L,
+                readTimeoutMs = 0L, // keep WebSocket open indefinitely
+                pingIntervalSec = 20L
+            )
+        }
+        if (restClient == null) {
+            restClient = LanNetworkBinder.buildLanHttpClient(
+                context = context,
+                connectTimeoutMs = 2600L,
+                readTimeoutMs = 6000L
+            )
+        }
     }
 
     fun connectIfPaired(context: Context) {
         val ctx = context.applicationContext
         appCtx = ctx
+        ensureHttpClients(ctx)
         if (!KamSyncConfig.isPaired(ctx)) return
         if (_connectionState.value && activeSocket != null) return
 
         scope.launch {
-            ensureConnectedInternal(ctx)
+            val ws = ensureConnectedInternal(ctx)
+            if (ws != null) {
+                pullPendingClipsFromLaptopInternal(ctx)
+            }
         }
     }
 
+    /**
+     * Triggered every time the keyboard opens on screen (`LatinIME.onWindowShown`).
+     * Reconnects automatically if the socket dropped while phone slept or switched to Hotspot.
+     */
+    fun onKeyboardShown(context: Context) {
+        val ctx = context.applicationContext
+        appCtx = ctx
+        if (!KamSyncConfig.isPaired(ctx)) return
+        val now = System.currentTimeMillis()
+        if (_connectionState.value && activeSocket != null) {
+            if (now - lastWakeCheckMs > 8000L) {
+                lastWakeCheckMs = now
+                scope.launch { pullPendingClipsFromLaptopInternal(ctx) }
+            }
+            return
+        }
+        if (now - lastWakeCheckMs < 3500L) return
+        lastWakeCheckMs = now
+        connectIfPaired(ctx)
+    }
+
     fun disconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = null
         runCatching { activeSocket?.close(1000, "disconnect") }
         activeSocket = null
         _connectionState.value = false
     }
 
-    private suspend fun ensureConnectedInternal(context: Context): WebSocket? {
-        activeSocket?.let { if (_connectionState.value) return it }
-        val token = KamSyncConfig.getToken(context)
-        if (token.isBlank()) return null
-
-        var ip = KamSyncConfig.getIp(context)
-        var port = KamSyncConfig.getPort(context)
-
-        if (ip.isBlank() || !KamSyncConfig.isPrivateLanIp(ip)) {
-            val found = UdpDiscoveryClient.discoverLaptop(context, 1400)
-            if (found != null) {
-                ip = found.ip
-                port = found.port
+    private fun scheduleAutoReconnect(context: Context) {
+        if (!KamSyncConfig.isPaired(context)) return
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = scope.launch {
+            val delays = longArrayOf(2500L, 6000L, 14000L, 25000L)
+            for (waitMs in delays) {
+                delay(waitMs)
+                if (!KamSyncConfig.isPaired(context)) break
+                if (_connectionState.value && activeSocket != null) break
+                val ws = ensureConnectedInternal(context)
+                if (ws != null) {
+                    pullPendingClipsFromLaptopInternal(context)
+                    break
+                }
             }
         }
-        if (ip.isBlank() || !KamSyncConfig.isPrivateLanIp(ip)) return null
+    }
 
-        val connected = tryOpenWebSocket(context, ip, port, token)
-        if (connected != null) return connected
+    private suspend fun ensureConnectedInternal(context: Context): WebSocket? = connectMutex.withLock {
+        ensureHttpClients(context)
+        activeSocket?.let { if (_connectionState.value) return@withLock it }
 
-        // Stored IP failed (e.g., switched from home Wi-Fi to mobile hotspot) -> auto-discover via UDP 8766!
-        val rediscovered = UdpDiscoveryClient.discoverLaptop(context, 1500) ?: return null
-        return tryOpenWebSocket(context, rediscovered.ip, rediscovered.port, token)
+        val token = KamSyncConfig.getToken(context)
+        if (token.isBlank()) return@withLock null
+        val port = KamSyncConfig.getPort(context)
+
+        // 1. Try all known candidate IPs first ( prioritizing an IP on the current Wi-Fi/Hotspot subnet! )
+        val candidates = KamSyncConfig.getCandidateIps(context).sortedByDescending { ip ->
+            LanNetworkBinder.findMatchingLocalAddress(ip) != null
+        }
+
+        for (candidateIp in candidates) {
+            val ws = tryOpenWebSocket(context, candidateIp, port, token)
+            if (ws != null) {
+                KamSyncConfig.updateDiscoveredIpAndPort(context, candidateIp, port)
+                _statusDetail.value = "Connected ($candidateIp:$port)"
+                return@withLock ws
+            }
+        }
+
+        // 2. Stored IP(s) unreachable (e.g. switched between Home Wi-Fi and Mobile Hotspot) -> run Dual UDP+TCP discovery!
+        _statusDetail.value = "Searching Wi-Fi / Hotspot for KamSync…"
+        val rediscovered = UdpDiscoveryClient.discoverLaptop(context, 1600)
+        if (rediscovered != null) {
+            val ws = tryOpenWebSocket(context, rediscovered.ip, rediscovered.port, token)
+            if (ws != null) {
+                _statusDetail.value = "Connected to ${rediscovered.deviceName} (${rediscovered.ip}:${rediscovered.port})"
+                return@withLock ws
+            }
+        }
+
+        _statusDetail.value = "Laptop offline or unreachable on current network"
+        return@withLock null
     }
 
     private suspend fun tryOpenWebSocket(
@@ -124,6 +234,7 @@ object KamSyncManager {
         token: String
     ): WebSocket? = withContext(Dispatchers.IO) {
         if (!KamSyncConfig.isPrivateLanIp(ip)) return@withContext null
+        val client = wsClient ?: return@withContext null
         runCatching { activeSocket?.cancel() }
 
         val url = "ws://$ip:$port/ws?token=$token"
@@ -132,13 +243,13 @@ object KamSyncManager {
             .addHeader("X-Auth-Token", token)
             .build()
 
-        val latch = kotlinx.coroutines.CompletableDeferred<WebSocket?>()
-        val socket = wsHttpClient.newWebSocket(req, object : WebSocketListener() {
+        val latch = CompletableDeferred<WebSocket?>()
+        val socket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 activeSocket = webSocket
                 _connectionState.value = true
+                _statusDetail.value = "Connected ($ip:$port)"
                 if (!latch.isCompleted) latch.complete(webSocket)
-                // Immediately synchronize Vault upon connecting
                 pushVaultSyncInternal(context, webSocket)
             }
 
@@ -154,6 +265,7 @@ object KamSyncManager {
                 if (activeSocket === webSocket) {
                     activeSocket = null
                     _connectionState.value = false
+                    if (code != 1000) scheduleAutoReconnect(context)
                 }
                 if (!latch.isCompleted) latch.complete(null)
             }
@@ -162,22 +274,102 @@ object KamSyncManager {
                 if (activeSocket === webSocket) {
                     activeSocket = null
                     _connectionState.value = false
+                    scheduleAutoReconnect(context)
                 }
                 if (!latch.isCompleted) latch.complete(null)
             }
         })
 
         return@withContext runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(3200) { latch.await() }
+            withTimeoutOrNull(2700L) { latch.await() }
         }.getOrNull().also {
             if (it == null) runCatching { socket.cancel() }
         }
     }
 
+    /**
+     * Fallback HTTP POST to `/api/clip-from-phone` if WebSocket is closed or mid-reconnect.
+     */
+    private suspend fun postClipViaHttpFallback(context: Context, payloadJson: String): Boolean =
+        withContext(Dispatchers.IO) {
+            ensureHttpClients(context)
+            val client = restClient ?: return@withContext false
+            val token = KamSyncConfig.getToken(context)
+            if (token.isBlank()) return@withContext false
+
+            var ip = KamSyncConfig.getIp(context)
+            var port = KamSyncConfig.getPort(context)
+            if (!KamSyncConfig.isPrivateLanIp(ip)) {
+                val found = UdpDiscoveryClient.discoverLaptop(context, 1500) ?: return@withContext false
+                ip = found.ip
+                port = found.port
+            }
+
+            fun attemptPost(targetIp: String, targetPort: Int): Boolean {
+                return runCatching {
+                    val req = Request.Builder()
+                        .url("http://$targetIp:$targetPort/api/clip-from-phone")
+                        .addHeader("X-Auth-Token", token)
+                        .post(payloadJson.toRequestBody(JSON_MEDIA))
+                        .build()
+                    client.newCall(req).execute().use { resp -> resp.isSuccessful }
+                }.getOrDefault(false)
+            }
+
+            if (attemptPost(ip, port)) return@withContext true
+
+            val rediscovered = UdpDiscoveryClient.discoverLaptop(context, 1500) ?: return@withContext false
+            attemptPost(rediscovered.ip, rediscovered.port)
+        }
+
+    private suspend fun pullPendingClipsFromLaptopInternal(context: Context) = withContext(Dispatchers.IO) {
+        ensureHttpClients(context)
+        val client = restClient ?: return@withContext
+        val token = KamSyncConfig.getToken(context)
+        val ip = KamSyncConfig.getIp(context)
+        val port = KamSyncConfig.getPort(context)
+        if (token.isBlank() || !KamSyncConfig.isPrivateLanIp(ip)) return@withContext
+
+        runCatching {
+            val req = Request.Builder()
+                .url("http://$ip:$port/api/pull-phone-clips")
+                .addHeader("X-Auth-Token", token)
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val body = resp.body?.string().orEmpty()
+                val obj = json.parseToJsonElement(body).jsonObject
+                val clips = obj["clips"]?.jsonArray ?: return@use
+                for (el in clips) {
+                    handleIncomingMessage(context, el.toString())
+                }
+            }
+        }
+    }
+
+    suspend fun testConnectionAndSync(context: Context): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val ctx = context.applicationContext
+        ensureHttpClients(ctx)
+        if (!KamSyncConfig.isPaired(ctx)) {
+            return@withContext false to "Not paired yet — scan QR or enter IP + Token below."
+        }
+        disconnect()
+        val ws = ensureConnectedInternal(ctx)
+        if (ws != null) {
+            pullPendingClipsFromLaptopInternal(ctx)
+            val ip = KamSyncConfig.getIp(ctx)
+            val port = KamSyncConfig.getPort(ctx)
+            val name = KamSyncConfig.getDeviceName(ctx)
+            return@withContext true to "Connected to $name ($ip:$port) ✓"
+        }
+        return@withContext false to "Could not reach KamSync on Wi-Fi / Hotspot. Make sure KamSync Desktop is running."
+    }
+
     fun sendClipboardEntryToLaptop(context: Context, entry: ClipboardHistoryEntry) {
         val ctx = context.applicationContext
         if (!KamSyncConfig.isPaired(ctx)) {
-            showImeToast("Scan Laptop QR Code in KamSync Settings first")
+            showImeToast("Pair Laptop in KamSync Settings first")
             return
         }
 
@@ -189,21 +381,21 @@ object KamSyncManager {
                     showImeToast(ctx.getString(R.string.kam_opsec_blocked))
                     return@launch
                 }
-                val ws = ensureConnectedInternal(ctx)
-                if (ws == null) {
-                    showImeToast("Laptop unreachable on Wi-Fi / Hotspot")
-                    return@launch
-                }
+                val clipId = UUID.randomUUID().toString()
+                seenClipIds.add(clipId)
                 val msg = buildJsonObject {
                     put("type", JsonPrimitive("clip_push"))
-                    put("id", JsonPrimitive(UUID.randomUUID().toString()))
+                    put("id", JsonPrimitive(clipId))
                     put("contentType", JsonPrimitive("text"))
                     put("text", JsonPrimitive(txt))
                     put("imageBase64", JsonPrimitive(""))
                     put("timestamp", JsonPrimitive(System.currentTimeMillis()))
                 }.toString()
-                val ok = ws.send(msg)
-                showImeToast(if (ok) "Sent to Laptop (KamSync) ✓" else "Failed to send to Laptop")
+
+                val ws = ensureConnectedInternal(ctx)
+                val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
+                    postClipViaHttpFallback(ctx, msg)
+                showImeToast(if (ok) "Sent to Laptop (KamSync) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
             } else {
                 val imgFile = KamClipboardPolicy.resolveClipboardFile(entry)
                 if (imgFile == null) {
@@ -215,21 +407,21 @@ object KamSyncManager {
                     showImeToast("Failed to compress image to WebP")
                     return@launch
                 }
-                val ws = ensureConnectedInternal(ctx)
-                if (ws == null) {
-                    showImeToast("Laptop unreachable on Wi-Fi / Hotspot")
-                    return@launch
-                }
+                val clipId = UUID.randomUUID().toString()
+                seenClipIds.add(clipId)
                 val msg = buildJsonObject {
                     put("type", JsonPrimitive("clip_push"))
-                    put("id", JsonPrimitive(UUID.randomUUID().toString()))
+                    put("id", JsonPrimitive(clipId))
                     put("contentType", JsonPrimitive("image"))
                     put("text", JsonPrimitive(""))
                     put("imageBase64", JsonPrimitive(webpBase64))
                     put("timestamp", JsonPrimitive(System.currentTimeMillis()))
                 }.toString()
-                val ok = ws.send(msg)
-                showImeToast(if (ok) "Image sent to Laptop (WebP) ✓" else "Failed to send image")
+
+                val ws = ensureConnectedInternal(ctx)
+                val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
+                    postClipViaHttpFallback(ctx, msg)
+                showImeToast(if (ok) "Image sent to Laptop (WebP) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
             }
         }
     }
@@ -240,6 +432,7 @@ object KamSyncManager {
         scope.launch {
             val ws = ensureConnectedInternal(ctx) ?: return@launch
             pushVaultSyncInternal(ctx, ws)
+            pullPendingClipsFromLaptopInternal(ctx)
         }
     }
 
@@ -266,10 +459,19 @@ object KamSyncManager {
 
     private fun handleIncomingMessage(context: Context, rawText: String) {
         val obj = runCatching { json.parseToJsonElement(rawText).jsonObject }.getOrNull() ?: return
+        handleIncomingJsonObject(context, obj)
+    }
+
+    private fun handleIncomingJsonObject(context: Context, obj: JsonObject) {
         val type = obj["type"]?.jsonPrimitive?.contentOrNull ?: return
 
         when (type) {
             "clip_push" -> {
+                val clipId = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (clipId.isNotBlank() && !seenClipIds.add(clipId)) {
+                    return // Deduplicate if delivered via both WS and pending pull
+                }
+
                 val isIncognito = runCatching { Settings.getValues()?.mIncognitoModeEnabled == true }.getOrDefault(false)
                 if (isIncognito) return
 
@@ -338,6 +540,18 @@ object KamSyncManager {
                 }
                 VaultRepository.mergeRemoteSync(context, remoteList) { txt ->
                     KamOpSecGuard.shouldBlock(context, txt)
+                }
+            }
+
+            "hello" -> {
+                val devName = obj["deviceName"]?.jsonPrimitive?.contentOrNull
+                if (!devName.isNullOrBlank()) {
+                    KamSyncConfig.updateDiscoveredIpAndPort(
+                        context,
+                        KamSyncConfig.getIp(context),
+                        KamSyncConfig.getPort(context),
+                        devName
+                    )
                 }
             }
         }

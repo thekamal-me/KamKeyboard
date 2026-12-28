@@ -91,7 +91,7 @@ object StickyPunctuationManager {
         } else {
             listOf(
                 "!fixedColumnOrder!4",
-                ",|!code/$CODE_LTR_COMMA",
+                "\\,|!code/$CODE_LTR_COMMA",
                 "?|!code/$CODE_LTR_QUESTION",
                 "!|!code/$CODE_EXCLAMATION",
                 "'|!code/$CODE_APOSTROPHE",
@@ -106,7 +106,7 @@ object StickyPunctuationManager {
             type = KeyType.FUNCTION,
             label = activeSymbol,
             groupId = KeyData.GROUP_NO_DEFAULT_POPUP,
-            popup = SimplePopups(popupSpecs),
+            popup = SimplePopups(popupSpecs, isExclusive = true),
             labelFlags = Key.LABEL_FLAGS_DISABLE_HINT_LABEL or Key.LABEL_FLAGS_FONT_NORMAL
         )
     }
