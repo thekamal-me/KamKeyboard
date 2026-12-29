@@ -815,8 +815,13 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         final int width = key.getWidth();
         final int height = key.getHeight();
+        // Skip language label on narrow auxiliary space keys (e.g. 15% calculator numpad right-column space key)
+        if (keyboard.mOccupiedWidth > 0 && width < keyboard.mOccupiedWidth * 0.24f) {
+            return;
+        }
         paint.setTextAlign(Align.CENTER);
-        paint.setTextSize(mLanguageOnSpacebarTextSize);
+        final float baseTextSize = mLanguageOnSpacebarTextSize;
+        paint.setTextSize(baseTextSize);
         final String customText = Settings.getValues().mSpaceBarText;
         final String spaceText;
         if (!customText.isEmpty()) {
@@ -824,12 +829,24 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         } else if (DebugFlags.DEBUG_ENABLED) {
             final String l = KeyboardSwitcher.getInstance().getLocaleAndConfidenceInfo();
             spaceText = l != null ? l : layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
-        }
-        else
-            spaceText = com.kam.keyboard.ext.theme.KamTypography.formatSpacebarLabel(
+        } else {
+            final boolean compactArrows = keyboard.mOccupiedWidth > 0 && width < keyboard.mOccupiedWidth * 0.48f;
+            final String formatted = com.kam.keyboard.ext.theme.KamTypography.formatSpacebarLabel(
                     keyboard.mId.getSubtype(),
                     layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width));
+            spaceText = compactArrows ? formatted.replace("<   ", "< ").replace("   >", " >") : formatted;
+        }
         paint.setTypeface(KeyboardTypeface.resolve(spaceText, Typeface.DEFAULT));
+        final int horizontalPad = Math.max(mLanguageOnSpacebarHorizontalMargin * 2,
+                (int) (20f * getResources().getDisplayMetrics().density));
+        final int safeWidth = Math.max(1, width - horizontalPad);
+        if (!fitsTextIntoWidth(safeWidth, spaceText, paint)) {
+            final float rawWidth = TypefaceUtils.getStringWidth(spaceText, paint);
+            if (rawWidth > 0f) {
+                final float ratio = Math.max(0.76f, safeWidth / rawWidth);
+                paint.setTextSize(baseTextSize * ratio);
+            }
+        }
         // Draw language text with shadow
         final float descent = paint.descent();
         final float textHeight = -paint.ascent() + descent;
@@ -842,13 +859,16 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         paint.setColor(mLanguageOnSpacebarTextColor);
         paint.setAlpha(mLanguageOnSpacebarAnimAlpha);
-        if (!fitsTextIntoWidth(width, spaceText, paint)) {
+        if (!fitsTextIntoWidth(safeWidth, spaceText, paint)) {
             final float textWidth = TypefaceUtils.getStringWidth(spaceText, paint);
-            paint.setTextScaleX((width - mLanguageOnSpacebarHorizontalMargin * 2) / textWidth);
+            if (textWidth > 0f) {
+                paint.setTextScaleX(safeWidth / textWidth);
+            }
         }
         canvas.drawText(spaceText, width / 2f, baseline - descent, paint);
         paint.clearShadowLayer();
         paint.setTextScaleX(1.0f);
+        paint.setTextSize(baseTextSize);
     }
 
     @Override

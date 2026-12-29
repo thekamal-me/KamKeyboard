@@ -131,25 +131,37 @@ object DualUpdateManager {
     }
 
     private fun fetchLanVersionJson(context: Context, ip: String, port: Int): RemoteVersionInfo? {
-        return runCatching {
+        val url = "http://$ip:$port/update/android/version.json"
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+        val token = KamSyncConfig.getToken(context)
+        if (token.isNotBlank()) {
+            reqBuilder.header("X-Auth-Token", token)
+        }
+        val req = reqBuilder.build()
+
+        val primary = runCatching {
             val client = LanNetworkBinder.buildLanHttpClient(
                 context = context,
-                connectTimeoutMs = 1200L,
-                readTimeoutMs = 1500L
+                connectTimeoutMs = 1300L,
+                readTimeoutMs = 1600L
             )
-            val url = "http://$ip:$port/update/android/version.json"
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .header("Accept", "application/json")
-            val token = KamSyncConfig.getToken(context)
-            if (token.isNotBlank()) {
-                reqBuilder.header("X-Auth-Token", token)
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else resp.body?.string()?.takeIf { it.isNotBlank() }?.let { parseVersionJson(it.trimStart('\uFEFF')) }
             }
-            client.newCall(reqBuilder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val body = resp.body?.string().orEmpty()
-                if (body.isBlank()) return null
-                parseVersionJson(body)
+        }.getOrNull()
+        if (primary != null) return primary
+
+        return runCatching {
+            val fallback = LanNetworkBinder.buildPlainOsHttpClient(
+                connectTimeoutMs = 1300L,
+                readTimeoutMs = 1600L
+            )
+            fallback.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else resp.body?.string()?.takeIf { it.isNotBlank() }?.let { parseVersionJson(it.trimStart('\uFEFF')) }
             }
         }.getOrNull()
     }

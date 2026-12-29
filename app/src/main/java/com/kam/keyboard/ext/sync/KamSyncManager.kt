@@ -119,7 +119,11 @@ object KamSyncManager {
     @Volatile
     private var wsClient: OkHttpClient? = null
     @Volatile
+    private var plainWsClient: OkHttpClient? = null
+    @Volatile
     private var restClient: OkHttpClient? = null
+    @Volatile
+    private var plainRestClient: OkHttpClient? = null
     @Volatile
     private var activeSocket: WebSocket? = null
     @Volatile
@@ -128,6 +132,8 @@ object KamSyncManager {
     private var reconnectJob: Job? = null
     @Volatile
     private var lastWakeCheckMs: Long = 0L
+    @Volatile
+    private var lastFailureError: String = ""
 
     private val _connectionState = MutableStateFlow(false)
     val connectionState: StateFlow<Boolean> = _connectionState
@@ -150,9 +156,22 @@ object KamSyncManager {
                 pingIntervalSec = 20L
             )
         }
+        if (plainWsClient == null) {
+            plainWsClient = LanNetworkBinder.buildPlainOsHttpClient(
+                connectTimeoutMs = 2600L,
+                readTimeoutMs = 0L,
+                pingIntervalSec = 20L
+            )
+        }
         if (restClient == null) {
             restClient = LanNetworkBinder.buildLanHttpClient(
                 context = context,
+                connectTimeoutMs = 2600L,
+                readTimeoutMs = 6000L
+            )
+        }
+        if (plainRestClient == null) {
+            plainRestClient = LanNetworkBinder.buildPlainOsHttpClient(
                 connectTimeoutMs = 2600L,
                 readTimeoutMs = 6000L
             )
@@ -229,6 +248,7 @@ object KamSyncManager {
         if (token.isBlank()) return@withLock null
         val port = KamSyncConfig.getPort(context)
 
+        lastFailureError = ""
         // 1. Try all known candidate IPs first ( prioritizing an IP on the current Wi-Fi/Hotspot subnet! )
         val candidates = KamSyncConfig.getCandidateIps(context).sortedByDescending { ip ->
             LanNetworkBinder.findMatchingLocalAddress(ip, context) != null
@@ -241,20 +261,32 @@ object KamSyncManager {
                 _statusDetail.value = "Connected ($candidateIp:$port)"
                 return@withLock ws
             }
+            if (lastFailureError.contains("401") || lastFailureError.contains("Token mismatch", ignoreCase = true)) {
+                _statusDetail.value = "توکن امنیتی با لپ‌تاپ مطابقت ندارد — لطفاً کد QR را دوباره اسکن کنید"
+                return@withLock null
+            }
         }
 
         // 2. Stored IP(s) unreachable (e.g. switched between Home Wi-Fi and Mobile Hotspot) -> run Dual UDP+TCP discovery!
         _statusDetail.value = "Searching Wi-Fi / Hotspot for KamSync…"
-        val rediscovered = UdpDiscoveryClient.discoverLaptop(context, 1600)
+        val rediscovered = UdpDiscoveryClient.discoverLaptop(context, 1700)
         if (rediscovered != null) {
             val ws = tryOpenWebSocket(context, rediscovered.ip, rediscovered.port, token)
             if (ws != null) {
                 _statusDetail.value = "Connected to ${rediscovered.deviceName} (${rediscovered.ip}:${rediscovered.port})"
                 return@withLock ws
             }
+            if (lastFailureError.contains("401") || lastFailureError.contains("Token mismatch", ignoreCase = true)) {
+                _statusDetail.value = "لپ‌تاپ (${rediscovered.ip}) پیدا شد اما توکن اشتباه است — کد QR را دوباره اسکن کنید"
+                return@withLock null
+            }
         }
 
-        _statusDetail.value = "Laptop offline or unreachable on current network"
+        _statusDetail.value = if (lastFailureError.isNotBlank()) {
+            "Laptop unreachable ($lastFailureError)"
+        } else {
+            "Laptop offline or unreachable on current network"
+        }
         return@withLock null
     }
 
@@ -265,7 +297,24 @@ object KamSyncManager {
         token: String
     ): WebSocket? = withContext(Dispatchers.IO) {
         if (!KamSyncConfig.isPrivateLanIp(ip)) return@withContext null
-        val client = wsClient ?: return@withContext null
+        val primary = wsClient ?: return@withContext null
+        val fallback = plainWsClient
+        val ws = tryOpenWebSocketWithClient(context, primary, ip, port, token)
+        if (ws != null) return@withContext ws
+        if (lastFailureError.contains("401")) return@withContext null
+        if (fallback != null) {
+            return@withContext tryOpenWebSocketWithClient(context, fallback, ip, port, token)
+        }
+        return@withContext null
+    }
+
+    private suspend fun tryOpenWebSocketWithClient(
+        context: Context,
+        client: OkHttpClient,
+        ip: String,
+        port: Int,
+        token: String
+    ): WebSocket? = withContext(Dispatchers.IO) {
         runCatching { activeSocket?.cancel() }
 
         val url = "ws://$ip:$port/ws?token=$token"
@@ -277,6 +326,7 @@ object KamSyncManager {
         val latch = CompletableDeferred<WebSocket?>()
         val socket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                lastFailureError = ""
                 activeSocket = webSocket
                 _connectionState.value = true
                 _statusDetail.value = "Connected ($ip:$port)"
@@ -302,10 +352,16 @@ object KamSyncManager {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                val httpCode = response?.code
+                lastFailureError = if (httpCode != null) {
+                    "HTTP $httpCode"
+                } else {
+                    "${t.javaClass.simpleName}: ${t.message.orEmpty().take(48)}"
+                }
                 if (activeSocket === webSocket) {
                     activeSocket = null
                     _connectionState.value = false
-                    scheduleAutoReconnect(context)
+                    if (httpCode != 401) scheduleAutoReconnect(context)
                 }
                 if (!latch.isCompleted) latch.complete(null)
             }
@@ -337,13 +393,24 @@ object KamSyncManager {
             }
 
             fun attemptPost(targetIp: String, targetPort: Int): Boolean {
+                val req = Request.Builder()
+                    .url("http://$targetIp:$targetPort/api/clip-from-phone")
+                    .addHeader("X-Auth-Token", token)
+                    .post(payloadJson.toRequestBody(JSON_MEDIA))
+                    .build()
+                val okPrimary = runCatching {
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.code == 401) lastFailureError = "HTTP 401 Token mismatch"
+                        resp.isSuccessful
+                    }
+                }.getOrDefault(false)
+                if (okPrimary) return true
+                val fallback = plainRestClient ?: return false
                 return runCatching {
-                    val req = Request.Builder()
-                        .url("http://$targetIp:$targetPort/api/clip-from-phone")
-                        .addHeader("X-Auth-Token", token)
-                        .post(payloadJson.toRequestBody(JSON_MEDIA))
-                        .build()
-                    client.newCall(req).execute().use { resp -> resp.isSuccessful }
+                    fallback.newCall(req).execute().use { resp ->
+                        if (resp.code == 401) lastFailureError = "HTTP 401 Token mismatch"
+                        resp.isSuccessful
+                    }
                 }.getOrDefault(false)
             }
 
@@ -394,10 +461,14 @@ object KamSyncManager {
             val name = KamSyncConfig.getDeviceName(ctx)
             return@withContext true to "Connected to $name ($ip:$port) ✓"
         }
+        if (lastFailureError.contains("401")) {
+            return@withContext false to "لپ‌تاپ در دسترس است اما توکن اشتباه است — لطفاً کد QR داخل KamSync کامپیوتر را دوباره اسکن کنید."
+        }
         val vpnHint = if (LanNetworkBinder.isVpnActive(ctx)) {
             " (اگر VPN روشن است، گزینه Bypass LAN را در VPN فعال کنید)"
         } else ""
-        return@withContext false to ("Could not reach KamSync on Wi-Fi / Hotspot. Make sure KamSync Desktop is running.$vpnHint")
+        val errSuffix = if (lastFailureError.isNotBlank()) " [$lastFailureError]" else ""
+        return@withContext false to ("Could not reach KamSync on Wi-Fi / Hotspot. Make sure KamSync Desktop is running.$errSuffix$vpnHint")
     }
 
     /**
@@ -488,7 +559,12 @@ object KamSyncManager {
                 val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
                     postClipViaHttpFallback(ctx, msg)
                 if (!silent) {
-                    showImeToast(if (ok) "Sent to Laptop (KamSync) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
+                    val failMsg = if (lastFailureError.contains("401")) {
+                        "توکن KamSync اشتباه است — کد QR را دوباره اسکن کنید"
+                    } else {
+                        "Laptop unreachable on Wi-Fi / Hotspot"
+                    }
+                    showImeToast(if (ok) "Sent to Laptop (KamSync) ✓" else failMsg)
                 }
             } else {
                 val imgFile = KamClipboardPolicy.resolveClipboardFile(entry)

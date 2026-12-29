@@ -99,6 +99,9 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
             jobs.add(lifecycleScope.launch(Dispatchers.Default) { KeyboardIconsSet.instance.loadIcons(ctx) }) // otherwise we may crash when displaying toolbar keys
 
         val spellchecker = intent?.getBooleanExtra("spellchecker", false) ?: false
+        intent?.getStringExtra(EXTRA_START_DESTINATION)?.takeIf { it.isNotBlank() }?.let { dest ->
+            SettingsDestination.navigateTo(dest)
+        }
 
         val cv = runBlocking { cvDeferred.await() }
         runBlocking { jobs.joinAll() }
@@ -173,6 +176,14 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
         enableEdgeToEdge()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_START_DESTINATION)?.takeIf { it.isNotBlank() }?.let { dest ->
+            SettingsDestination.navigateTo(dest)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         prefs.registerOnSharedPreferenceChangeListener(this)
@@ -244,6 +255,7 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
 
         var forceNight: Boolean? = null
         var forceTheme: String? = null
+        const val EXTRA_START_DESTINATION = "kam_start_destination"
     }
 
     override fun onSharedPreferenceChanged(prefereces: SharedPreferences?, key: String?) {

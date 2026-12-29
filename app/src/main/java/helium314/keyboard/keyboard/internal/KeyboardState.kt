@@ -219,8 +219,9 @@ class KeyboardState(private val switchActions: SwitchActions) {
         when (code) {
             KeyCode.SHIFT -> onPressShift()
             KeyCode.CAPS_LOCK -> {} // Nothing to do here. See onReleaseKey.
-            KeyCode.SYMBOL_ALPHA -> onPressAlphaSymbol(autoCapsFlags, recapitalizeMode)
-            KeyCode.ALPHA, KeyCode.SYMBOL, KeyCode.NUMPAD, KeyCode.DPAD -> {} // don't start sliding, causes issues with fully customizable layouts (also does not allow chording, but can be fixed later)
+            // Switch SYMBOL_ALPHA (!#1) cleanly on release/onEvent rather than mid-touch onPressKey,
+            // preventing PointerTracker from re-binding mCurrentKey to '/' on the newly loaded numpad!
+            KeyCode.SYMBOL_ALPHA, KeyCode.ALPHA, KeyCode.SYMBOL, KeyCode.NUMPAD, KeyCode.DPAD -> {}
             else -> {
                 shiftKeyState = shiftKeyState.chordIfPressing()
                 symbolKeyState = symbolKeyState.chordIfPressing()
@@ -254,13 +255,11 @@ class KeyboardState(private val switchActions: SwitchActions) {
                 }
             )
             KeyCode.SYMBOL_ALPHA -> {
-                if (symbolKeyState == ModifierKeyState.CHORDING) {
-                    // Switch back to the previous keyboard mode if the user chords the mode change key and
-                    // another key, then releases the mode change key.
-                    loadPreviousLayout(autoCapsFlags, recapitalizeMode)
-                }
                 if (withSliding) {
-                    isInLayoutSlide = true
+                    slideInto(
+                        if (mode == Mode.ALPHABET) Utility.NUMPAD
+                        else Alphabet(shiftMode, autoCapsFlags, recapitalizeMode)
+                    )
                 }
                 symbolKeyState = ModifierKeyState.RELEASED
             }
@@ -469,6 +468,11 @@ class KeyboardState(private val switchActions: SwitchActions) {
         } else when (code) {
             KeyCode.EMOJI -> toggleLayout(Utility.EMOJI, autoCapsFlags, recapitalizeMode)
             KeyCode.ALPHA -> resetToAlpha(autoCapsFlags, recapitalizeMode)
+            KeyCode.SYMBOL_ALPHA -> if (mode == Mode.ALPHABET) {
+                setLayout(Utility.NUMPAD)
+            } else {
+                resetToAlpha(autoCapsFlags, recapitalizeMode)
+            }
             // Note: Printing clipboard content is handled in InputLogic.handleFunctionalEvent
             KeyCode.CLIPBOARD -> if (Settings.getValues().mClipboardHistoryEnabled) {
                 toggleLayout(Utility.CLIPBOARD, autoCapsFlags, recapitalizeMode)

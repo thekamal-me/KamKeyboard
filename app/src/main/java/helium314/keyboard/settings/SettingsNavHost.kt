@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -150,8 +151,15 @@ fun SettingsNavHost(
             SubtypeScreen(initialSubtype = it.arguments?.getString("subtype")!!.toSettingsSubtype(), onClickBack = ::goBack)
         }
     }
-    if (target.value != SettingsDestination.Settings/* && target.value != navController.currentBackStackEntry?.destination?.route*/)
-        navController.navigate(route = target.value)
+    LaunchedEffect(target.value) {
+        val route = target.value
+        if (route != SettingsDestination.Settings) {
+            if (navController.currentBackStackEntry?.destination?.route != route) {
+                runCatching { navController.navigate(route = route) }
+            }
+            SettingsDestination.navTarget.value = SettingsDestination.Settings
+        }
+    }
 }
 
 object SettingsDestination {
@@ -180,12 +188,15 @@ object SettingsDestination {
 
     private val navScope = CoroutineScope(Dispatchers.Default)
     fun navigateTo(target: String) {
-        if (navTarget.value == target) {
-            // triggers recompose twice, but that's ok as it's a rare event
+        if (target == Settings) {
             navTarget.value = Settings
-            navScope.launch { delay(10); navTarget.value = target }
-        } else
+            return
+        }
+        if (navTarget.value == target) {
+            navTarget.value = Settings
+            navScope.launch { delay(15); navTarget.value = target }
+        } else {
             navTarget.value = target
-        navScope.launch { delay(50); navTarget.value = Settings }
+        }
     }
 }

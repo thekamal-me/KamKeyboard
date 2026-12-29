@@ -163,19 +163,35 @@ object UdpDiscoveryClient {
         val lanIfaces = LanNetworkBinder.getActiveLanInterfaces(context)
 
         val candidateIps = linkedSetOf<String>()
-        // Prioritize previously saved candidate IPs & common Windows Mobile Hotspot gateway
-        KamSyncConfig.getCandidateIps(context).forEach { if (KamSyncConfig.isPrivateLanIp(it)) candidateIps.add(it) }
+        val savedCandidates = KamSyncConfig.getCandidateIps(context).filter { KamSyncConfig.isPrivateLanIp(it) }
+        // 1. Prioritize exact previously paired IPs & common Windows Mobile Hotspot gateway
+        savedCandidates.forEach { candidateIps.add(it) }
         candidateIps.add("192.168.137.1") // Windows PC Mobile Hotspot default host IP
 
+        // 2. Also read /proc/net/arp if accessible (lists Hotspot-connected laptop IP immediately)
+        runCatching {
+            java.io.File("/proc/net/arp").takeIf { it.canRead() }?.forEachLine { line ->
+                val ip = line.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+                if (KamSyncConfig.isPrivateLanIp(ip) && ip != "127.0.0.1") {
+                    candidateIps.add(ip)
+                }
+            }
+        }
+
+        // 3. Sweep /24 subnets of active LAN interfaces AND previously paired Hotspot subnets
+        // (essential on Android 15/16+ where SELinux hides `ap0` from NetworkInterface.getNetworkInterfaces()!)
+        val subnetSeeds = linkedSetOf<String>()
         for (info in lanIfaces) {
-            val myIp = info.address.hostAddress ?: continue
-            val baseInt = LanNetworkBinder.ipToInt(myIp) ?: continue
+            info.address.hostAddress?.let { subnetSeeds.add(it) }
+        }
+        savedCandidates.take(3).forEach { subnetSeeds.add(it) }
+
+        for (seedIp in subnetSeeds) {
+            val baseInt = LanNetworkBinder.ipToInt(seedIp) ?: continue
             val prefix24 = baseInt and -256
             for (hostByte in 1..254) {
                 val ip = LanNetworkBinder.intToIp(prefix24 or hostByte)
-                if (ip != myIp) {
-                    candidateIps.add(ip)
-                }
+                candidateIps.add(ip)
             }
         }
 

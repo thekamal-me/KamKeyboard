@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -20,15 +21,22 @@ import androidx.core.content.edit
 import com.kam.keyboard.ext.theme.KamTypography
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.common.Constants.Separators
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.createPrefKeyForBooleanSettings
 import helium314.keyboard.latin.utils.FoldableUtils
 import helium314.keyboard.latin.utils.ResourceUtils
+import helium314.keyboard.latin.utils.ToolbarKey
+import helium314.keyboard.latin.utils.defaultPinnedToolbarPref
+import helium314.keyboard.latin.utils.defaultToolbarPref
+import helium314.keyboard.latin.utils.getPinnedToolbarKeys
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.SettingsActivity
 import helium314.keyboard.settings.SettingsDestination
@@ -37,7 +45,11 @@ import kotlin.math.roundToInt
 /**
  * Minimal 4-Column × 2-Row Quick Grid Menu overlaying the keyboard body:
  * [Settings, Languages, Layouts, Themes, Resize, Modes, Incognito, Reorder]
- * Zero bloatware items (no Rewards, no Tips).
+ *
+ * - `Resize` opens a translucent live interactive resize frame directly over the visible keyboard,
+ *   writing to the exact boolean-suffixed `PREF_KEYBOARD_HEIGHT_SCALE_PREFIX` key read by `Settings.readHeightScale`.
+ * - `Reorder` opens an instant in-keyboard live Toolbar Icon Reorder & Pin panel (updating the top
+ *   toolbar immediately without leaving the current app, plus a shortcut to full Toolbar settings).
  */
 class QuickGridMenuView(
     context: Context,
@@ -45,32 +57,61 @@ class QuickGridMenuView(
     private val onDismiss: () -> Unit
 ) : LinearLayout(context) {
 
-    private var resizePanel: LinearLayout? = null
-    private var modesPanel: LinearLayout? = null
+    private val colors = Settings.getValues().mColors
+    private val bgColor = colors.get(ColorType.MAIN_BACKGROUND)
+    private val cardColor = colors.get(ColorType.KEY_BACKGROUND)
+    private val textColor = colors.get(ColorType.KEY_TEXT)
+    private val accentColor = colors.get(ColorType.ACTION_KEY_BACKGROUND)
+
+    private lateinit var grid: GridLayout
+    private var subPanel: View? = null
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
-        val colors = Settings.getValues().mColors
-        val bgColor = colors.get(ColorType.MAIN_BACKGROUND)
-        val cardColor = colors.get(ColorType.KEY_BACKGROUND)
-        val textColor = colors.get(ColorType.KEY_TEXT)
-        val accentColor = colors.get(ColorType.ACTION_KEY_BACKGROUND)
-
-        setBackgroundColor(bgColor)
         isClickable = true
         isFocusable = true
-        val padH = dp(12)
-        val padV = dp(10)
-        setPadding(padH, padV, padH, padV)
 
-        val kbHeight = ResourceUtils.getKeyboardHeight(resources, Settings.getValues())
-        layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            kbHeight.coerceAtLeast(dp(210))
-        )
+        showMainGrid()
+    }
 
-        val grid = GridLayout(context).apply {
+    private fun updateContainerFrame(translucentResizeMode: Boolean) {
+        val kbHeight = ResourceUtils.getKeyboardHeight(resources, Settings.getValues()).coerceAtLeast(dp(190))
+        if (translucentResizeMode) {
+            background = GradientDrawable().apply {
+                // Translucent tint + crisp accent border so user sees the real keyboard keys resizing live underneath!
+                setColor(Color.argb(65, 15, 23, 42))
+                setStroke(dp(2), accentColor)
+                cornerRadius = dp(10).toFloat()
+            }
+            gravity = Gravity.BOTTOM
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        } else {
+            setBackgroundColor(bgColor)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val currentLp = layoutParams
+        if (currentLp is FrameLayout.LayoutParams) {
+            currentLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            currentLp.height = kbHeight
+            currentLp.gravity = Gravity.BOTTOM
+            layoutParams = currentLp
+        } else {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                kbHeight,
+                Gravity.BOTTOM
+            )
+        }
+    }
+
+    private fun showMainGrid() {
+        removeAllViews()
+        subPanel = null
+        updateContainerFrame(translucentResizeMode = false)
+
+        grid = GridLayout(context).apply {
             columnCount = 4
             rowCount = 2
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
@@ -106,10 +147,10 @@ class QuickGridMenuView(
                 onDismiss()
             },
             MenuAction(R.string.kam_menu_resize, R.drawable.ic_arrow_horizontal_rounded) {
-                toggleResizeSubpanel(cardColor, textColor, accentColor)
+                enterLiveResizeMode()
             },
             MenuAction(R.string.kam_menu_modes, R.drawable.sym_keyboard_start_onehanded_rounded) {
-                toggleModesSubpanel(cardColor, textColor, accentColor)
+                toggleModesSubpanel()
             },
             MenuAction(R.string.kam_menu_incognito, R.drawable.sym_keyboard_incognito_lxx, active = isIncognito) {
                 onDismiss()
@@ -121,8 +162,7 @@ class QuickGridMenuView(
                 )
             },
             MenuAction(R.string.kam_menu_reorder, R.drawable.ic_settings_toolbar) {
-                onDismiss()
-                openSettingsDestination(SettingsDestination.Toolbar)
+                enterLiveToolbarReorderMode()
             }
         )
 
@@ -130,11 +170,10 @@ class QuickGridMenuView(
             val cell = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
-                val shape = GradientDrawable().apply {
+                background = GradientDrawable().apply {
                     cornerRadius = dp(14).toFloat()
                     setColor(if (item.active) accentColor else cardColor)
                 }
-                background = shape
                 setPadding(dp(6), dp(8), dp(6), dp(8))
                 setOnClickListener { item.onClick() }
             }
@@ -180,6 +219,7 @@ class QuickGridMenuView(
     private fun openSettingsDestination(dest: String) {
         SettingsDestination.navigateTo(dest)
         val intent = Intent(context, SettingsActivity::class.java).apply {
+            putExtra(SettingsActivity.EXTRA_START_DESTINATION, dest)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         runCatching { context.startActivity(intent) }
@@ -207,66 +247,213 @@ class QuickGridMenuView(
         KeyboardSwitcher.getInstance().setThemeNeedsReload()
     }
 
-    private fun toggleResizeSubpanel(cardColor: Int, textColor: Int, accentColor: Int) {
-        modesPanel?.let { removeView(it); modesPanel = null }
-        if (resizePanel != null) {
-            removeView(resizePanel)
-            resizePanel = null
-            return
-        }
+    /**
+     * Interactive Live Keyboard Height Resizer:
+     * Uses exact `createPrefKeyForBooleanSettings(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, idx, 2)`
+     * matching `Settings.readHeightScale`, and reveals the real keyboard behind a translucent frame!
+     */
+    private fun enterLiveResizeMode() {
+        removeAllViews()
+        subPanel = null
+        updateContainerFrame(translucentResizeMode = true)
+
         val prefs = context.prefs()
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val idx = (if (isLandscape) 1 else 0) + (if (FoldableUtils.isFolded) 2 else 0)
-        val prefKey = "${Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX}_$idx"
-        val curScale = prefs.getFloat(prefKey, 1.0f)
+        val isFolded = FoldableUtils.isFolded
+        val idx = (if (isLandscape) 1 else 0) + (if (isFolded) 2 else 0)
+        val prefKey = createPrefKeyForBooleanSettings(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, idx, 2)
+        var curScale = Settings.readHeightScale(prefs, isLandscape, isFolded).coerceIn(0.75f, 1.35f)
 
-        val bar = LinearLayout(context).apply {
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(cardColor)
+                setStroke(dp(1), accentColor)
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        }
+
+        val headerRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(cardColor)
-            }
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(6)
-            }
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
 
-        val valueText = TextView(context).apply {
-            text = "${(curScale * 100).roundToInt()}%"
+        val titleTv = TextView(context).apply {
+            text = "تنظیم ارتفاع کیبورد: ${(curScale * 100).roundToInt()}%"
             setTextColor(textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val seek = SeekBar(context).apply {
+        val doneBtn = TextView(context).apply {
+            text = "✓ تأیید"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(accentColor)
+            }
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setOnClickListener { onDismiss() }
+        }
+        headerRow.addView(titleTv)
+        headerRow.addView(doneBtn)
+
+        val controlsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            }
+        }
+
+        lateinit var seek: SeekBar
+
+        fun applyScaleLive(newScale: Float) {
+            curScale = newScale.coerceIn(0.75f, 1.35f)
+            titleTv.text = "تنظیم ارتفاع کیبورد: ${(curScale * 100).roundToInt()}%"
+            seek.progress = ((curScale - 0.75f) * 100).roundToInt().coerceIn(0, 60)
+            prefs.edit { putFloat(prefKey, curScale) }
+            Settings.getInstance().loadSettings(
+                context,
+                Settings.getValues().mLocale,
+                Settings.getValues().mInputAttributes
+            )
+            KeyboardSwitcher.getInstance().reloadMainKeyboard()
+            updateContainerFrame(translucentResizeMode = true)
+        }
+
+        fun makeStepBtn(label: String, onTap: () -> Unit): TextView {
+            return TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(bgColor)
+                }
+                setPadding(dp(11), dp(6), dp(11), dp(6))
+                setOnClickListener { onTap() }
+            }
+        }
+
+        val minusBtn = makeStepBtn("−") { applyScaleLive(curScale - 0.05f) }
+        val plusBtn = makeStepBtn("+") { applyScaleLive(curScale + 0.05f) }
+        val resetBtn = makeStepBtn("100%") { applyScaleLive(1.0f) }.apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(6)
+            }
+        }
+
+        seek = SeekBar(context).apply {
             max = 60 // 75% .. 135%
             progress = ((curScale - 0.75f) * 100).roundToInt().coerceIn(0, 60)
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
-                marginEnd = dp(8)
+                marginStart = dp(6)
+                marginEnd = dp(6)
             }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    val sc = 0.75f + p / 100f
-                    valueText.text = "${(sc * 100).roundToInt()}%"
+                    if (fromUser) {
+                        val sc = 0.75f + p / 100f
+                        titleTv.text = "تنظیم ارتفاع کیبورد: ${(sc * 100).roundToInt()}%"
+                    }
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {
                     val sc = 0.75f + (s?.progress ?: 25) / 100f
-                    prefs.edit { putFloat(prefKey, sc) }
-                    Settings.getInstance().loadSettings(
-                        context,
-                        Settings.getValues().mLocale,
-                        Settings.getValues().mInputAttributes
-                    )
-                    KeyboardSwitcher.getInstance().reloadKeyboard()
+                    applyScaleLive(sc)
                 }
             })
         }
 
-        val resetBtn = TextView(context).apply {
-            text = "100%"
+        controlsRow.addView(minusBtn)
+        controlsRow.addView(seek)
+        controlsRow.addView(plusBtn)
+        controlsRow.addView(resetBtn)
+
+        card.addView(headerRow)
+        card.addView(controlsRow)
+        addView(card)
+    }
+
+    /**
+     * In-Keyboard Live Toolbar Icon Reorder & Pin Panel (completely distinct from Settings):
+     * Lets the user reorder and toggle top-bar icons live on the spot!
+     */
+    private fun enterLiveToolbarReorderMode() {
+        removeAllViews()
+        subPanel = null
+        updateContainerFrame(translucentResizeMode = false)
+
+        val prefs = context.prefs()
+        val candidatePool = listOf(
+            ToolbarKey.VOICE,
+            ToolbarKey.VAULT,
+            ToolbarKey.CLIPBOARD,
+            ToolbarKey.QUICK_MENU,
+            ToolbarKey.UNDO,
+            ToolbarKey.REDO,
+            ToolbarKey.COPY,
+            ToolbarKey.PASTE,
+            ToolbarKey.SELECT_ALL,
+            ToolbarKey.EMOJI
+        )
+
+        fun friendlyName(k: ToolbarKey): String = when (k) {
+            ToolbarKey.VOICE -> "Voice"
+            ToolbarKey.VAULT -> "Vault"
+            ToolbarKey.CLIPBOARD -> "Clips"
+            ToolbarKey.QUICK_MENU -> "Menu"
+            ToolbarKey.UNDO -> "Undo"
+            ToolbarKey.REDO -> "Redo"
+            ToolbarKey.COPY -> "Copy"
+            ToolbarKey.PASTE -> "Paste"
+            ToolbarKey.SELECT_ALL -> "All"
+            ToolbarKey.EMOJI -> "Emoji"
+            else -> k.name.lowercase()
+        }
+
+        val activeList = getPinnedToolbarKeys(prefs).toMutableList().apply {
+            if (isEmpty()) {
+                addAll(listOf(ToolbarKey.VOICE, ToolbarKey.VAULT, ToolbarKey.CLIPBOARD, ToolbarKey.QUICK_MENU))
+            }
+        }
+
+        val headerRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        }
+
+        val backBtn = TextView(context).apply {
+            text = "← منو"
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(cardColor)
+            }
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { showMainGrid() }
+        }
+
+        val titleTv = TextView(context).apply {
+            text = "چینش آیکون‌های نوار بالا"
+            gravity = Gravity.CENTER
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val moreBtn = TextView(context).apply {
+            text = "پیشرفته ⚙"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             background = GradientDrawable().apply {
@@ -275,29 +462,197 @@ class QuickGridMenuView(
             }
             setPadding(dp(10), dp(5), dp(10), dp(5))
             setOnClickListener {
-                prefs.edit { putFloat(prefKey, 1.0f) }
-                Settings.getInstance().loadSettings(
-                    context,
-                    Settings.getValues().mLocale,
-                    Settings.getValues().mInputAttributes
-                )
-                KeyboardSwitcher.getInstance().reloadKeyboard()
                 onDismiss()
+                openSettingsDestination(SettingsDestination.Toolbar)
             }
         }
 
-        bar.addView(valueText)
-        bar.addView(seek)
-        bar.addView(resetBtn)
-        resizePanel = bar
-        addView(bar)
+        headerRow.addView(backBtn)
+        headerRow.addView(titleTv)
+        headerRow.addView(moreBtn)
+        addView(headerRow)
+
+        val activeScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val activeRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        activeScroll.addView(activeRow)
+        addView(activeScroll)
+
+        val poolScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
+            }
+        }
+        val poolRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        poolScroll.addView(poolRow)
+        addView(poolScroll)
+
+        fun persistAndReloadToolbar() {
+            // Ensure QUICK_MENU is never accidentally removed so user can always open menu
+            if (ToolbarKey.QUICK_MENU !in activeList) {
+                activeList.add(ToolbarKey.QUICK_MENU)
+            }
+            val others = ToolbarKey.entries.filterNot { it in activeList || it == ToolbarKey.CLOSE_HISTORY }
+            val serialized = activeList.joinToString(Separators.ENTRY) { it.name + Separators.KV + "true" } +
+                Separators.ENTRY +
+                others.joinToString(Separators.ENTRY) { it.name + Separators.KV + "false" }
+
+            prefs.edit {
+                putString(Settings.PREF_PINNED_TOOLBAR_KEYS, serialized)
+                // Also ensure enabled in PREF_TOOLBAR_KEYS so SuggestionStripView copies the button cleanly
+                val existingToolbar = (prefs.getString(Settings.PREF_TOOLBAR_KEYS, defaultToolbarPref) ?: defaultToolbarPref)
+                    .split(Separators.ENTRY)
+                    .associate {
+                        val parts = it.split(Separators.KV)
+                        parts.first() to (parts.getOrNull(1) == "true")
+                    }.toMutableMap()
+                activeList.forEach { existingToolbar[it.name] = true }
+                val orderedToolbar = (activeList.map { it.name } + existingToolbar.keys.filter { k -> activeList.none { it.name == k } })
+                    .distinct()
+                    .joinToString(Separators.ENTRY) { k -> "$k${Separators.KV}${existingToolbar[k] == true}" }
+                putString(Settings.PREF_TOOLBAR_KEYS, orderedToolbar)
+            }
+            KeyboardSwitcher.getInstance().setThemeNeedsReload()
+            KeyboardSwitcher.getInstance().updateKeyboardTheme(context)
+            KeyboardSwitcher.getInstance().reloadMainKeyboard()
+        }
+
+        fun renderReorderRows() {
+            activeRow.removeAllViews()
+            poolRow.removeAllViews()
+
+            activeList.forEachIndexed { index, key ->
+                val chip = LinearLayout(context).apply {
+                    orientation = VERTICAL
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(cardColor)
+                    }
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    layoutParams = LayoutParams(dp(74), LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = dp(6)
+                    }
+                }
+
+                val iconView = ImageView(context).apply {
+                    val d = KeyboardIconsSet.instance.getNewDrawable(key.name, context)?.mutate()
+                    d?.setTint(textColor)
+                    setImageDrawable(d)
+                    layoutParams = LayoutParams(dp(20), dp(20))
+                }
+                val nameTv = TextView(context).apply {
+                    text = friendlyName(key)
+                    setTextColor(textColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    maxLines = 1
+                }
+
+                val moveRow = LinearLayout(context).apply {
+                    orientation = HORIZONTAL
+                    gravity = Gravity.CENTER
+                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(4)
+                    }
+                }
+
+                val leftBtn = TextView(context).apply {
+                    text = "◀"
+                    setTextColor(if (index > 0) accentColor else Color.GRAY)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
+                    setOnClickListener {
+                        if (index > 0) {
+                            val tmp = activeList[index - 1]
+                            activeList[index - 1] = activeList[index]
+                            activeList[index] = tmp
+                            persistAndReloadToolbar()
+                            renderReorderRows()
+                        }
+                    }
+                }
+
+                val removeBtn = TextView(context).apply {
+                    text = if (key == ToolbarKey.QUICK_MENU) "•" else "✕"
+                    setTextColor(if (key == ToolbarKey.QUICK_MENU) Color.GRAY else Color.parseColor("#EF4444"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
+                    setOnClickListener {
+                        if (key != ToolbarKey.QUICK_MENU && activeList.size > 2) {
+                            activeList.removeAt(index)
+                            persistAndReloadToolbar()
+                            renderReorderRows()
+                        }
+                    }
+                }
+
+                val rightBtn = TextView(context).apply {
+                    text = "▶"
+                    setTextColor(if (index < activeList.lastIndex) accentColor else Color.GRAY)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
+                    setOnClickListener {
+                        if (index < activeList.lastIndex) {
+                            val tmp = activeList[index + 1]
+                            activeList[index + 1] = activeList[index]
+                            activeList[index] = tmp
+                            persistAndReloadToolbar()
+                            renderReorderRows()
+                        }
+                    }
+                }
+
+                moveRow.addView(leftBtn)
+                moveRow.addView(removeBtn)
+                moveRow.addView(rightBtn)
+
+                chip.addView(iconView)
+                chip.addView(nameTv)
+                chip.addView(moveRow)
+                activeRow.addView(chip)
+            }
+
+            // Inactive addable keys bar at bottom
+            val inactive = candidatePool.filter { it !in activeList }
+            inactive.forEach { key ->
+                val addChip = TextView(context).apply {
+                    text = "+ ${friendlyName(key)}"
+                    setTextColor(textColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(999).toFloat()
+                        setColor(cardColor)
+                    }
+                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = dp(6)
+                    }
+                    setOnClickListener {
+                        activeList.add(key)
+                        persistAndReloadToolbar()
+                        renderReorderRows()
+                    }
+                }
+                poolRow.addView(addChip)
+            }
+        }
+
+        renderReorderRows()
     }
 
-    private fun toggleModesSubpanel(cardColor: Int, textColor: Int, accentColor: Int) {
-        resizePanel?.let { removeView(it); resizePanel = null }
-        if (modesPanel != null) {
-            removeView(modesPanel)
-            modesPanel = null
+    private fun toggleModesSubpanel() {
+        subPanel?.let {
+            removeView(it)
+            subPanel = null
             return
         }
         val row = LinearLayout(context).apply {
@@ -341,7 +696,7 @@ class QuickGridMenuView(
         addModeChip("Split", sv.mIsSplitKeyboardEnabled, KeyCode.SPLIT_LAYOUT)
         addModeChip("Floating", sv.mIsFloatingKeyboard, KeyCode.TOGGLE_FLOATING_WINDOW)
 
-        modesPanel = row
+        subPanel = row
         addView(row)
     }
 
