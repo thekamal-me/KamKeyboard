@@ -117,6 +117,9 @@ public interface DictionaryFacilitator {
             @NonNull final NgramContext ngramContext, final long timeStampInSeconds,
             final boolean blockPotentiallyOffensive);
 
+    /** immediately teaches an explicitly confirmed user-typed word (e.g. tapped in suggestion strip) to UserBinaryDictionary */
+    default void learnConfirmedTypedWord(@NonNull final String word) {}
+
     /** adjust confidences for multilingual typing */
     void adjustConfidences(final String word, final boolean wasAutoCapitalized);
 

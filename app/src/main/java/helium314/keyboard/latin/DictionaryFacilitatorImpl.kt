@@ -78,7 +78,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
      * todo: ideally the native library would allow reverting recent additions
      */
     private val wordsWaitingForHistory = hashMapOf<String, Job>()
-    private val unlearnDuration = 25.seconds
+    private val unlearnDuration = 4.seconds
 
     private val scope = CoroutineScope(Dispatchers.Default)
 
@@ -425,27 +425,57 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     }
 
     private fun addToPersonalDictionaryIfInvalidButInHistory(word: String) {
-        if (word.length <= 1) return
-        val dictionaryGroup = clearlyPreferredDictionaryGroup ?: return
+        if (word.length !in 2..32) return
+        val dictionaryGroup = clearlyPreferredDictionaryGroup ?: currentlyPreferredDictionaryGroup
         val userDict = dictionaryGroup.getSubDict(Dictionary.TYPE_USER) ?: return
         val userHistoryDict = dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY) ?: return
+        if (com.kam.keyboard.ext.security.KamOpSecGuard.shouldBlock(userDict.mContext, word))
+            return
         if (isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroup))
             return // valid word, no reason to auto-add it to personal dict
         if (userDict.isInDictionary(word))
             return // should never happen, but better be safe
 
-        // User history always reports words as invalid, so we check the frequency instead.
-        // Testing shows that after 2 times adding, the frequency is 111, and then rises slowly with usage (values vary slightly).
-        // 120 is after 3 uses of the word, so we simply require more than that. todo: Could be made configurable.
-        // Words added to dictionaries (user and history) seem to be found only after some delay.
-        // This is not too bad, but it delays adding in case a user wants to fill a dictionary using this functionality
-        if (userHistoryDict.getFrequency(word) > 120) {
+        // After 2 uses (~85+ frequency), promote user's recurring colloquial/slang word immediately
+        // to the live in-memory UserBinaryDictionary as well as system UserDictionary.
+        if (userHistoryDict.getFrequency(word) >= 85) {
+            userDict.addUnigramEntry(
+                word,
+                180,
+                null,
+                0,
+                false,
+                false,
+                com.android.inputmethod.latin.BinaryDictionary.NOT_A_VALID_TIMESTAMP
+            )
             scope.launch(Dispatchers.IO) {
-                // adding can throw IllegalArgumentException: Unknown URL content://user_dictionary/words
-                // https://stackoverflow.com/q/41474623 https://github.com/AnySoftKeyboard/AnySoftKeyboard/issues/490
-                // apparently some devices don't have a dictionary? or it's just sporadic hiccups?
                 runCatching { UserDictionary.Words.addWord(userDict.mContext, word, 250, null, dictionaryGroup.locale) }
             }
+        }
+    }
+
+    override fun learnConfirmedTypedWord(word: String) {
+        val clean = word.trim()
+        if (clean.length !in 2..32) return
+        if (Settings.getValues()?.mIncognitoModeEnabled == true) return
+        val dictionaryGroup = clearlyPreferredDictionaryGroup ?: currentlyPreferredDictionaryGroup
+        val userDict = dictionaryGroup.getSubDict(Dictionary.TYPE_USER) ?: return
+        if (com.kam.keyboard.ext.security.KamOpSecGuard.shouldBlock(userDict.mContext, clean)) return
+        if (clean.any { it.isDigit() || it == '@' || it == '/' }) return
+        if (isValidWord(clean, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroup) || userDict.isInDictionary(clean)) {
+            return
+        }
+        userDict.addUnigramEntry(
+            clean,
+            190,
+            null,
+            0,
+            false,
+            false,
+            com.android.inputmethod.latin.BinaryDictionary.NOT_A_VALID_TIMESTAMP
+        )
+        scope.launch(Dispatchers.IO) {
+            runCatching { UserDictionary.Words.addWord(userDict.mContext, clean, 250, null, dictionaryGroup.locale) }
         }
     }
 

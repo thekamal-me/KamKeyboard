@@ -347,6 +347,10 @@ public final class InputLogic {
         // Don't allow cancellation of manual pick
         mLastComposedWord.deactivate();
 
+        if (suggestionInfo.isKindOf(SuggestedWordInfo.KIND_TYPED) && !settingsValues.mIncognitoModeEnabled) {
+            mDictionaryFacilitator.learnConfirmedTypedWord(suggestion);
+        }
+
         if (suggestionInfo.isEmoji()) {
             RecentEmojis.add(suggestion);
         }

@@ -14,7 +14,9 @@ import android.database.sqlite.SQLiteException;
 import android.provider.UserDictionary.Words;
 
 import com.android.inputmethod.latin.BinaryDictionary;
+import com.kam.keyboard.ext.colloquial.KamColloquialEngine;
 
+import helium314.keyboard.latin.NgramContext;
 import helium314.keyboard.latin.define.DebugFlags;
 import helium314.keyboard.latin.utils.Log;
 
@@ -65,6 +67,35 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
             addWordsFromProjectionLocked(requestAndArgs.component1(), requestAndArgs.component2());
         } catch (Exception e) {
             Log.i(TAG, "error adding words to personal dictionary", e);
+        }
+        try {
+            KamColloquialEngine.seedColloquialDictionary(mContext, mLocale, new KamColloquialEngine.EntrySink() {
+                @Override
+                public void onUnigram(String word, int frequency) {
+                    if (word != null && word.length() <= MAX_WORD_LENGTH) {
+                        runGCIfRequiredLocked(true);
+                        addUnigramLocked(word, frequency, null, 0,
+                                false, false, BinaryDictionary.NOT_A_VALID_TIMESTAMP);
+                    }
+                }
+
+                @Override
+                public void onBigram(String prevWord, String nextWord, int frequency) {
+                    if (prevWord != null && nextWord != null
+                            && prevWord.length() <= MAX_WORD_LENGTH
+                            && nextWord.length() <= MAX_WORD_LENGTH) {
+                        runGCIfRequiredLocked(true);
+                        addNgramEntryLocked(
+                                new NgramContext(new NgramContext.WordInfo(prevWord)),
+                                nextWord,
+                                frequency,
+                                BinaryDictionary.NOT_A_VALID_TIMESTAMP
+                        );
+                    }
+                }
+            });
+        } catch (Exception e) {
+            Log.i(TAG, "error seeding colloquial dictionary", e);
         }
     }
 

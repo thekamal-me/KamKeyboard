@@ -1,0 +1,207 @@
+# KamKeyboard Colloquial & Conversational English Lexicon & Bigrams
+# Format:
+#   word [freq]                 -> Unigram
+#   word1 > word2 [bigramFreq]  -> Conversational Bigram / Next-Word Prediction
+
+# --- 1. Everyday Spoken Contractions & Reductions ---
+gonna 215
+wanna 215
+gotta 210
+kinda 210
+sorta 205
+outta 195
+lemme 205
+gimme 200
+dunno 205
+gotcha 205
+betcha 190
+ya 205
+yall 205
+cuz 205
+tho 210
+thru 200
+nah 210
+yeah 225
+yep 215
+yup 215
+nope 215
+alright 220
+alrighty 195
+okay 225
+ok 225
+kk 190
+oki 190
+hmm 200
+uhh 185
+umm 190
+aha 195
+yay 205
+woah 200
+whoa 200
+oops 205
+welp 190
+meh 190
+
+# --- 2. Common Chat Abbreviations & Slang (protected from mangling) ---
+idk 215
+ikr 205
+imo 205
+imho 195
+tbh 215
+ngl 210
+btw 220
+omg 215
+omw 205
+brb 210
+gtg 195
+afaik 200
+fyi 210
+asap 215
+lol 220
+lmao 210
+rofl 195
+smh 200
+nvm 210
+pls 215
+plz 210
+thx 215
+ty 210
+tysm 205
+np 210
+yw 195
+dm 210
+pm 205
+rn 210
+irl 205
+jk 205
+fr 205
+af 190
+lowkey 200
+highkey 190
+vibe 205
+vibes 205
+chill 210
+chilling 200
+bro 215
+bruh 210
+sis 205
+dude 210
+mate 210
+fam 195
+bestie 195
+goat 195
+legit 205
+solid 205
+dope 195
+lit 195
+clutch 190
+sketchy 195
+glitchy 195
+laggy 195
+buggy 200
+
+# --- 3. Modern Mobile, AI & Tech Everyday Vocabulary ---
+apk 210
+kamsync 215
+kamkeyboard 215
+hotspot 215
+wifi 220
+vpn 215
+sync 215
+synced 210
+syncing 205
+unsynced 190
+clipboard 215
+screenshot 220
+screenshots 215
+screenrecord 195
+webhook 205
+webhooks 200
+repo 205
+repos 195
+github 215
+commit 210
+commits 200
+config 205
+configs 195
+api 215
+apis 200
+json 205
+token 210
+tokens 205
+login 215
+logout 205
+signup 205
+passcode 200
+biometric 195
+autofill 205
+autocorrect 210
+toolbar 205
+spacebar 205
+numpad 200
+emoji 215
+emojis 215
+darkmode 195
+fullscreen 205
+offline 215
+online 220
+app 225
+apps 220
+chatgpt 210
+gemini 215
+prompt 210
+prompts 205
+ai 220
+llm 200
+ui 210
+ux 205
+
+# --- 4. Conversational English Bigrams (Next-Word Predictions) ---
+gonna > be 225
+gonna > go 220
+gonna > do 215
+wanna > go 220
+wanna > see 215
+wanna > know 215
+gotta > go 220
+kinda > cool 205
+kinda > weird 200
+lemme > see 220
+lemme > check 220
+lemme > know 225
+let > me 225
+me > know 225
+right > now 225
+by > the 220
+the > way 225
+to > be 225
+be > honest 220
+not > gonna 215
+gonna > lie 215
+i > think 225
+i > guess 215
+i > mean 220
+no > worries 225
+no > problem 225
+sounds > good 225
+looks > good 225
+makes > sense 220
+thank > you 230
+thanks > bro 210
+thanks > man 210
+got > it 225
+on > my 220
+my > way 220
+talk > soon 210
+see > ya 215
+see > you 225
+take > care 225
+good > luck 220
+have > fun 215
+what > about 215
+how > about 220
+for > real 215
+at > all 220
+as > soon 215
+soon > as 220
+as > possible 220

@@ -23,6 +23,7 @@ object KamBootstrapper {
 
     private const val PREF_MIG_PREDICTIONS_V130 = "kam_mig_predictions_v130"
     private const val PREF_MIG_SAMSUNG_LANDSCAPE_V150 = "kam_mig_samsung_landscape_v150"
+    private const val PREF_MIG_COLLOQUIAL_V160 = "kam_mig_colloquial_v160"
 
     fun init(appContext: Context) {
         if (initialized) return
@@ -46,6 +47,22 @@ object KamBootstrapper {
                     .putBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_FOLDED_LANDSCAPE, true)
                     .putBoolean(PREF_MIG_SAMSUNG_LANDSCAPE_V150, true)
                     .apply()
+            }
+            if (!prefs.getBoolean(PREF_MIG_COLLOQUIAL_V160, false)) {
+                prefs.edit()
+                    .putFloat(Settings.PREF_AUTO_CORRECT_CONFIDENCE, 0.06f)
+                    .putBoolean(Settings.PREF_ADD_TO_PERSONAL_DICTIONARY, true)
+                    .putBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, true)
+                    .putBoolean(Settings.PREF_BIGRAM_PREDICTIONS, true)
+                    .putBoolean(PREF_MIG_COLLOQUIAL_V160, true)
+                    .apply()
+                // Delete cached userunigram.*.dict folders so UserBinaryDictionary rebuilds
+                // immediately on startup with colloquial Persian & English lexicons + bigrams!
+                appContext.filesDir?.listFiles()?.forEach { f ->
+                    if (f.name.startsWith("userunigram")) {
+                        f.deleteRecursively()
+                    }
+                }
             }
         }
 

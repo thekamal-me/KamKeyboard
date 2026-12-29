@@ -192,6 +192,25 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         typedWordInfo: SuggestedWordInfo?
     ): Pair<Boolean, Boolean> {
         val consideredWord = typedWordString.dropLast(trailingSingleQuotesCount)
+        if (isCorrectionEnabled
+            && wordComposer.isComposingWord
+            && consideredWord.length > 1
+            && firstSuggestionInContainer?.isKindOf(SuggestedWordInfo.KIND_WHITELIST) != true
+        ) {
+            // Never auto-replace an exact word already present in the user's personal / colloquial dictionary
+            if (typedWordInfo?.sourceDict?.mDictType == Dictionary.TYPE_USER) {
+                return false to false
+            }
+            if (com.kam.keyboard.ext.colloquial.KamColloquialEngine.shouldProtectFromAutoCorrect(
+                    Settings.getCurrentContext(),
+                    consideredWord,
+                    firstSuggestionInContainer,
+                    mDictionaryFacilitator
+                )
+            ) {
+                return false to false
+            }
+        }
         val firstAndTypedEmptyInfos by lazy { getEmptyWordSuggestions() }
 
         val scoreLimit = Settings.getValues().mScoreLimitForAutocorrect
