@@ -4,11 +4,13 @@ import android.content.Context
 import com.kam.keyboard.ext.ai.AiConfig
 import com.kam.keyboard.ext.ai.AiSlidingPanelView
 import com.kam.keyboard.ext.clipboard.KamClipboardPolicy
+import com.kam.keyboard.ext.clipboard.ScreenshotClipboardWatcher
 import com.kam.keyboard.ext.sync.KamSyncManager
 import com.kam.keyboard.ext.sync.WebhookDispatcher
 import com.kam.keyboard.ext.vault.VaultPanelView
 import com.kam.keyboard.ext.voice.InlineVoiceBarView
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
 
 /**
  * Bootstraps all isolated `com.kam.keyboard.ext.*` modules once at Application startup.
@@ -19,14 +21,31 @@ object KamBootstrapper {
 
     var requestVaultSyncToLaptop: ((Context) -> Unit)? = null
 
+    private const val PREF_MIG_PREDICTIONS_V130 = "kam_mig_predictions_v130"
+
     fun init(appContext: Context) {
         if (initialized) return
         initialized = true
 
+        // One-time migration so upgraded devices immediately show word predictions in Gemini, Compose & Web inputs
+        runCatching {
+            val prefs = appContext.prefs()
+            if (!prefs.getBoolean(PREF_MIG_PREDICTIONS_V130, false)) {
+                prefs.edit()
+                    .putBoolean(Settings.PREF_SHOW_SUGGESTIONS, true)
+                    .putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, true)
+                    .putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT, false)
+                    .putBoolean(Settings.PREF_AUTO_HIDE_TOOLBAR, true)
+                    .putBoolean(PREF_MIG_PREDICTIONS_V130, true)
+                    .apply()
+            }
+        }
+
         KamSyncManager.init(appContext)
+        ScreenshotClipboardWatcher.init(appContext)
         requestVaultSyncToLaptop = { ctx -> KamSyncManager.syncVaultNow(ctx) }
 
-        // Wire Clipboard Long-Press actions to KamSync & WebhookDispatcher
+        // Wire Clipboard Long-Press actions & automatic background sync to KamSync & WebhookDispatcher
         KamClipboardPolicy.onSendToLaptopHandler = { ctx, entry ->
             KamSyncManager.sendClipboardEntryToLaptop(ctx, entry)
         }
@@ -36,11 +55,20 @@ object KamBootstrapper {
         KamClipboardPolicy.onVaultSavedSyncHandler = { ctx ->
             KamSyncManager.syncVaultNow(ctx)
         }
+        KamClipboardPolicy.onNewLocalClipRecorded = { ctx, entry ->
+            KamSyncManager.onLocalClipboardAdded(ctx, entry)
+        }
 
-        // Wire LatinIME lifecycle to maintain LAN WebSocket sync when paired
+        // Wire LatinIME lifecycle to maintain LAN WebSocket sync & scan recent screenshots
         KamExtensionBridge.registerLifecycleHandlers(
-            onCreate = { ime -> KamSyncManager.connectIfPaired(ime) },
-            onWindowShown = { ime -> KamSyncManager.onKeyboardShown(ime) },
+            onCreate = { ime ->
+                ScreenshotClipboardWatcher.init(ime)
+                KamSyncManager.connectIfPaired(ime)
+            },
+            onWindowShown = { ime ->
+                ScreenshotClipboardWatcher.scanRecentScreenshots(ime, lookbackSec = 120L)
+                KamSyncManager.onKeyboardShown(ime)
+            },
             onDestroy = { KamSyncManager.disconnect() }
         )
 

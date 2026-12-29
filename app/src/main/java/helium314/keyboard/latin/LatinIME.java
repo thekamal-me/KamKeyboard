@@ -898,6 +898,10 @@ public class LatinIME extends InputMethodService implements
             // Space state must be updated before calling updateShiftState
             mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState());
         }
+        // Fetch any text/image/screenshot copied while the IME had no window focus (Android 12–17 background block)
+        if (mClipboardHistoryManager != null) {
+            mClipboardHistoryManager.fetchPrimaryClip();
+        }
         // Set neutral suggestions and show the toolbar if the "Auto show toolbar" setting is enabled.
         if (!mHandler.hasPendingResumeSuggestions()) {
             mHandler.cancelUpdateSuggestionStrip();
@@ -921,6 +925,9 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        if (mClipboardHistoryManager != null) {
+            mClipboardHistoryManager.fetchPrimaryClip();
+        }
         com.kam.keyboard.ext.bridge.KamExtensionBridge.onImeWindowShown(this);
         if (isInputViewShown()) {
             mKeyboardSwitcher.onWindowShown();

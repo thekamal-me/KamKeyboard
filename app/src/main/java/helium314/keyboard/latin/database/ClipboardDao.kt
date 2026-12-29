@@ -5,6 +5,7 @@ import android.content.ClipDescription
 import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
 import android.webkit.MimeTypeMap
@@ -59,25 +60,72 @@ class ClipboardDao private constructor(private val db: Database) {
         sort()
     }
 
-    fun addClip(timestamp: Long, pinned: Boolean, text: String) = synchronized(this) {
+    fun addClip(
+        timestamp: Long,
+        pinned: Boolean,
+        text: String,
+        context: Context? = null,
+        fromRemoteSync: Boolean = false
+    ): ClipboardHistoryEntry? = synchronized(this) {
         clearOldClips()
-        val existingIndex = cache.indexOfFirst { it.text == text }
+        val existingIndex = cache.indexOfFirst { it.text == text && it.filename == null }
         if (existingIndex >= 0 && cache[existingIndex].timeStamp == timestamp)
-            return@synchronized // nothing to do
+            return@synchronized cache[existingIndex] // nothing to do
         if (existingIndex >= 0) {
             updateTimestampAt(existingIndex, timestamp)
-            return@synchronized
+            val updated = cache.firstOrNull { it.text == text && it.filename == null }
+            if (!fromRemoteSync) {
+                com.kam.keyboard.ext.clipboard.KamClipboardPolicy.notifyLocalClipAdded(context, updated)
+            }
+            return@synchronized updated
         }
-        insertNewEntry(timestamp, pinned, text, null, null, null)
+        val inserted = insertNewEntry(timestamp, pinned, text, null, null, context)
+        if (!fromRemoteSync) {
+            com.kam.keyboard.ext.clipboard.KamClipboardPolicy.notifyLocalClipAdded(context, inserted)
+        }
+        return@synchronized inserted
     }
 
-    fun addClipUri(timestamp: Long, pinned: Boolean, uri: Uri, description: ClipDescription, context: Context) = synchronized(this) {
+    fun addClipUri(
+        timestamp: Long,
+        pinned: Boolean,
+        uri: Uri,
+        description: ClipDescription,
+        context: Context,
+        fromRemoteSync: Boolean = false
+    ): ClipboardHistoryEntry? = synchronized(this) {
         clearOldClips()
-        val extension = if (description.mimeTypeCount == 0) ""
-            else ".${MimeTypeMap.getSingleton().getExtensionFromMimeType(description.getMimeType(0))}"
-        val tempFile = File(context.filesDir, "temp_clip")
+        val tempFile = File(context.filesDir, "temp_clip_${SystemClock.elapsedRealtimeNanos()}")
         tempFile.delete()
-        runCatching { FileUtils.copyContentUriToNewFile(uri, context, tempFile) }.onFailure { return@synchronized }
+        runCatching { FileUtils.copyContentUriToNewFile(uri, context, tempFile) }.onFailure {
+            tempFile.delete()
+            return@synchronized null
+        }
+        if (!tempFile.exists() || tempFile.length() <= 0L) {
+            tempFile.delete()
+            return@synchronized null
+        }
+
+        // Detect actual image MIME type & clean extension (never producing ".null")
+        val detectedMime = runCatching {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tempFile.absolutePath, opts)
+            opts.outMimeType
+        }.getOrNull()
+            ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            ?: (0 until description.mimeTypeCount).asSequence()
+                .map { description.getMimeType(it) }
+                .firstOrNull { !it.isNullOrBlank() && !it.contains('*') }
+            ?: "image/png"
+
+        val extToken = MimeTypeMap.getSingleton().getExtensionFromMimeType(detectedMime)
+            ?: when {
+                detectedMime.contains("webp", ignoreCase = true) -> "webp"
+                detectedMime.contains("jpeg", ignoreCase = true) || detectedMime.contains("jpg", ignoreCase = true) -> "jpg"
+                detectedMime.contains("gif", ignoreCase = true) -> "gif"
+                else -> "png"
+            }
+        val extension = ".$extToken"
 
         // we set the file name to the sha256 of the content to have virtually unique names and an easy way to find duplicates
         val sha256 = ChecksumCalculator.checksum(tempFile)
@@ -88,12 +136,27 @@ class ClipboardDao private constructor(private val db: Database) {
             if (cache[existingIndex].timeStamp != timestamp)
                 updateTimestampAt(existingIndex, timestamp)
             tempFile.delete()
-            return@synchronized
+            val existingEntry = cache.firstOrNull { it.filename == file.name }
+            if (!fromRemoteSync) {
+                com.kam.keyboard.ext.clipboard.KamClipboardPolicy.notifyLocalClipAdded(context, existingEntry)
+            }
+            return@synchronized existingEntry
         }
-        tempFile.renameTo(file)
-        // we could try getting a thumbnail using context.contentResolver.loadThumbnail(uri, Size(a, b), null)
-        // but currently we don't cache them anyway, so no use for that
-        insertNewEntry(timestamp, pinned, description.label?.toString(), file.name, description.getMimeTypes(), context)
+        if (!tempFile.renameTo(file)) {
+            runCatching {
+                tempFile.copyTo(file, overwrite = true)
+                tempFile.delete()
+            }.onFailure {
+                tempFile.delete()
+                return@synchronized null
+            }
+        }
+        val mimeList = (listOf(detectedMime) + description.getMimeTypes().filter { !it.contains('*') }).distinct()
+        val inserted = insertNewEntry(timestamp, pinned, description.label?.toString(), file.name, mimeList, context)
+        if (!fromRemoteSync) {
+            com.kam.keyboard.ext.clipboard.KamClipboardPolicy.notifyLocalClipAdded(context, inserted)
+        }
+        return@synchronized inserted
     }
 
     // keep pinned and the first non-pinned, others can be deleted
@@ -117,7 +180,7 @@ class ClipboardDao private constructor(private val db: Database) {
     }
 
     /** only public for restoring backups */
-    fun insertNewEntry(timestamp: Long, pinned: Boolean, text: String?, filename: String?, mimeTypes: List<String>?, context: Context?) {
+    fun insertNewEntry(timestamp: Long, pinned: Boolean, text: String?, filename: String?, mimeTypes: List<String>?, context: Context?): ClipboardHistoryEntry {
         val cv = ContentValues(5)
         cv.put(COLUMN_TIMESTAMP, timestamp)
         cv.put(COLUMN_PINNED, pinned)
@@ -134,6 +197,7 @@ class ClipboardDao private constructor(private val db: Database) {
         cache.sort()
         listener?.onClipInserted(cache.indexOf(entry))
         enforceFifo80Limit()
+        return entry
     }
 
     private fun enforceFifo80Limit() {

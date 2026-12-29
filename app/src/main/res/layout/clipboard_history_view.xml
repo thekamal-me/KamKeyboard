@@ -32,6 +32,22 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"/>
 
+        <TextView
+            android:id="@+id/kam_screenshot_perm_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="4dp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:elevation="4dp"
+            android:gravity="center"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:text="📸 برای دریافت خودکار اسکرین‌شات‌ها در کلیپ‌بورد اینجا بزنید"
+            tools:ignore="HardcodedText" />
+
     </FrameLayout>
 
     <helium314.keyboard.keyboard.MainKeyboardView

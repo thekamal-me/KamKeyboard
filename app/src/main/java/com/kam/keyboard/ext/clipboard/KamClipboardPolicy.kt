@@ -39,6 +39,12 @@ object KamClipboardPolicy {
     var onSendToLaptopHandler: ((Context, ClipboardHistoryEntry) -> Unit)? = null
     var onSendToWebhookHandler: ((Context, ClipboardHistoryEntry) -> Unit)? = null
     var onVaultSavedSyncHandler: ((Context) -> Unit)? = null
+    var onNewLocalClipRecorded: ((Context, ClipboardHistoryEntry) -> Unit)? = null
+
+    fun notifyLocalClipAdded(context: Context?, entry: ClipboardHistoryEntry?) {
+        if (context == null || entry == null) return
+        onNewLocalClipRecorded?.invoke(context.applicationContext, entry)
+    }
 
     /**
      * Returns the list of excess oldest non-pinned entries beyond MAX_FIFO_HISTORY_ITEMS (80).

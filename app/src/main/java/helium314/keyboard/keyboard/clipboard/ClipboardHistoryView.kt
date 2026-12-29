@@ -4,14 +4,18 @@ package helium314.keyboard.keyboard.clipboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardActionListener
@@ -54,6 +58,8 @@ class ClipboardHistoryView @JvmOverloads constructor(
 
     private lateinit var clipboardRecyclerView: ClipboardHistoryRecyclerView
     private lateinit var placeholderView: TextView
+    private var screenshotPermBanner: TextView? = null
+    private var kamSyncStripBtn: TextView? = null
     private val toolbarKeys = mutableListOf<ImageButton>()
     private lateinit var clipboardAdapter: ClipboardAdapter
 
@@ -90,6 +96,14 @@ class ClipboardHistoryView @JvmOverloads constructor(
             pinnedIconResId = pinIconId
         }
         placeholderView = findViewById(R.id.clipboard_empty_view)
+        screenshotPermBanner = findViewById<TextView>(R.id.kam_screenshot_perm_banner)?.apply {
+            setOnClickListener {
+                val intent = Intent(context, com.kam.keyboard.ext.clipboard.ScreenshotPermissionActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(intent) }
+            }
+        }
         clipboardRecyclerView = findViewById<ClipboardHistoryRecyclerView>(R.id.clipboard_list).apply {
             val colCount = resources.getInteger(R.integer.config_clipboard_keyboard_col_count)
             layoutManager = StaggeredGridLayoutManager(colCount, StaggeredGridLayoutManager.VERTICAL)
@@ -99,6 +113,27 @@ class ClipboardHistoryView @JvmOverloads constructor(
             placeholderView = this@ClipboardHistoryView.placeholderView
         }
         val clipboardStrip = KeyboardSwitcher.getInstance().clipboardStrip!!
+        if (kamSyncStripBtn == null) {
+            val syncTv = TextView(context, null, R.attr.suggestionWordStyle).apply {
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(18, 0, 18, 0)
+                setOnClickListener {
+                    if (com.kam.keyboard.ext.sync.KamSyncConfig.isPaired(context)) {
+                        KeyboardSwitcher.getInstance().showToast("در حال همگام‌سازی با KamSync…", true)
+                        com.kam.keyboard.ext.sync.KamSyncManager.manualSyncClipboardAndVault(context)
+                    } else {
+                        val intent = Intent(context, helium314.keyboard.settings.SettingsActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(intent) }
+                        KeyboardSwitcher.getInstance().showToast("از بخش KamSync در تنظیمات با لپ‌تاپ جفت شوید", true)
+                    }
+                }
+            }
+            clipboardStrip.addView(syncTv, 0)
+            kamSyncStripBtn = syncTv
+        }
         getEnabledClipboardToolbarKeys(context.prefs()).forEach {
             val key = createToolbarKey(context, it)
             clipboardStrip.addView(key)
@@ -158,6 +193,36 @@ class ClipboardHistoryView @JvmOverloads constructor(
         KeyboardTypeface.customTypeface()?.let { params.mTypeface = it }
         setupClipKey(params)
         setupBottomRowKeyboard(editorInfo, keyboardActionListener)
+
+        val colors = settings.current.mColors
+        screenshotPermBanner?.let { banner ->
+            val hasMediaPerm = com.kam.keyboard.ext.clipboard.ScreenshotClipboardWatcher.hasMediaReadPermission(context)
+            banner.isVisible = !hasMediaPerm
+            if (hasMediaPerm) {
+                com.kam.keyboard.ext.clipboard.ScreenshotClipboardWatcher.scanRecentScreenshots(context, lookbackSec = 120L)
+            } else {
+                banner.setTextColor(colors.get(ColorType.KEY_TEXT))
+                banner.background = GradientDrawable().apply {
+                    cornerRadius = 10f * resources.displayMetrics.density
+                    setColor(colors.get(ColorType.KEY_BACKGROUND))
+                }
+            }
+        }
+        kamSyncStripBtn?.let { btn ->
+            val paired = com.kam.keyboard.ext.sync.KamSyncConfig.isPaired(context)
+            val connected = com.kam.keyboard.ext.sync.KamSyncManager.connectionState.value
+            btn.text = when {
+                connected -> "💻 Sync ●"
+                paired -> "💻 Sync"
+                else -> "💻 Pair"
+            }
+            btn.setTextColor(
+                if (connected) colors.get(ColorType.ACTION_KEY_BACKGROUND)
+                else colors.get(ColorType.TOOL_BAR_KEY)
+            )
+            colors.setBackground(btn, ColorType.STRIP_BACKGROUND)
+            btn.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        }
 
         placeholderView.apply {
             KeyboardTypeface.applyToTextView(this)

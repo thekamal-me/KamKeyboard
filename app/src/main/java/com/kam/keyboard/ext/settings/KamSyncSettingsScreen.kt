@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.kam.keyboard.ext.security.KamOpSecGuard
 import com.kam.keyboard.ext.sync.KamSyncConfig
 import com.kam.keyboard.ext.sync.KamSyncManager
+import com.kam.keyboard.ext.sync.LanNetworkBinder
 import com.kam.keyboard.ext.sync.QrScannerActivity
 import com.kam.keyboard.ext.sync.UdpDiscoveryClient
 import helium314.keyboard.latin.R
@@ -75,6 +76,8 @@ fun KamSyncSettingsScreen(
 
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var opSecEnabled by remember { mutableStateOf(KamOpSecGuard.isEnabled(ctx)) }
+    var autoSyncEnabled by remember { mutableStateOf(KamSyncConfig.isAutoSyncEnabled(ctx)) }
+    val vpnActive = remember(refreshTick) { LanNetworkBinder.isVpnActive(ctx) }
     var webhookInput by remember { mutableStateOf(KamSyncConfig.getWebhookUrl(ctx)) }
 
     LaunchedEffect(Unit) {
@@ -164,6 +167,40 @@ fun KamSyncSettingsScreen(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        if (vpnActive && !isWsConnected) {
+                            Text(
+                                text = "نکته: VPN روی گوشی روشن است. اگر از هات‌اسپات موبایل استفاده می‌کنید، گزینه Bypass LAN (عبور شبکه محلی) را در برنامه VPN فعال کنید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Auto-Sync Clipboard & Screenshots",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "همگام‌سازی خودکار متن و اسکرین‌شات با KamSync لپ‌تاپ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = autoSyncEnabled,
+                                onCheckedChange = { enabled ->
+                                    autoSyncEnabled = enabled
+                                    KamSyncConfig.setAutoSyncEnabled(ctx, enabled)
+                                }
                             )
                         }
 

@@ -71,7 +71,7 @@ object UdpDiscoveryClient {
         timeoutMs: Int
     ): DiscoveredHost? {
         val payloadBytes = DISCOVER_MAGIC.toByteArray(Charsets.UTF_8)
-        val lanIfaces = LanNetworkBinder.getActiveLanInterfaces()
+        val lanIfaces = LanNetworkBinder.getActiveLanInterfaces(context)
         val sockets = mutableListOf<DatagramSocket>()
         var fallbackMatch: DiscoveredHost? = null
 
@@ -160,7 +160,7 @@ object UdpDiscoveryClient {
     ): DiscoveredHost? = coroutineScope {
         val port = KamSyncConfig.getPort(context).let { if (it in 1..65535) it else DEFAULT_TCP_PORT }
         val token = KamSyncConfig.getToken(context)
-        val lanIfaces = LanNetworkBinder.getActiveLanInterfaces()
+        val lanIfaces = LanNetworkBinder.getActiveLanInterfaces(context)
 
         val candidateIps = linkedSetOf<String>()
         // Prioritize previously saved candidate IPs & common Windows Mobile Hotspot gateway
@@ -183,8 +183,8 @@ object UdpDiscoveryClient {
 
         val probeClient = LanNetworkBinder.buildLanHttpClient(
             context = context,
-            connectTimeoutMs = 310L,
-            readTimeoutMs = 450L
+            connectTimeoutMs = 420L,
+            readTimeoutMs = 550L
         )
         val winner = CompletableDeferred<DiscoveredHost?>()
         var fallback: DiscoveredHost? = null

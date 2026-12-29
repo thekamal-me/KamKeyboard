@@ -35,6 +35,7 @@ object KamSyncConfig {
     private const val KEY_DEVICE_ID = "kam_sync_device_id"
     private const val KEY_DEVICE_NAME = "kam_sync_device_name"
     private const val KEY_WEBHOOK_URL = "kam_webhook_url_secret"
+    private const val KEY_AUTO_SYNC_CLIP = "kam_sync_auto_clip_enabled"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -150,5 +151,12 @@ object KamSyncConfig {
 
     fun setWebhookUrl(context: Context, url: String) {
         SecureKeyStorePrefs.putSecretString(context, KEY_WEBHOOK_URL, url.trim())
+    }
+
+    fun isAutoSyncEnabled(context: Context): Boolean =
+        SecureKeyStorePrefs.getPlainString(context, KEY_AUTO_SYNC_CLIP, "true") != "false"
+
+    fun setAutoSyncEnabled(context: Context, enabled: Boolean) {
+        SecureKeyStorePrefs.putPlainString(context, KEY_AUTO_SYNC_CLIP, if (enabled) "true" else "false")
     }
 }

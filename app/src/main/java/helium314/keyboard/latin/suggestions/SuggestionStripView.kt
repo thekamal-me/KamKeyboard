@@ -305,6 +305,13 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         symbolShortcutsBar.isVisible = false
         val toolbarIsExpandable = settingsValues.mToolbarMode == ToolbarMode.EXPANDABLE
         toolbarExpandKey.isVisible = settingsValues.mIncognitoModeEnabled || toolbarIsExpandable
+        val hasActiveSuggestions = isExternalSuggestionVisible || suggestedWords.wordCountToShow > 0
+
+        if (hasActiveSuggestions && isToolbarExpandedState) {
+            // Automatically collapse expanded toolbar as soon as live word predictions arrive
+            isToolbarExpandedState = false
+            toolbarExpandKey.scaleX = 1f * direction
+        }
 
         if (isToolbarExpandedState) {
             toolbarContainer.isVisible = true
@@ -317,7 +324,6 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             }
         } else {
             toolbarContainer.isVisible = false
-            val hasActiveSuggestions = isExternalSuggestionVisible || suggestedWords.wordCountToShow > 0
             if (hasActiveSuggestions) {
                 suggestionsStrip.isVisible = true
                 pinnedKeys.isVisible = false

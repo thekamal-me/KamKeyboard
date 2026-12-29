@@ -17,7 +17,10 @@ import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.ClipboardHistoryEntry
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.database.ClipboardDao
+import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +87,34 @@ object KamSyncManager {
                 return added
             }
         })
+    private val recentRemoteContentHashes: MutableMap<String, Long> =
+        Collections.synchronizedMap(LinkedHashMap())
+
+    private fun sha256Text(text: String): String {
+        return runCatching {
+            val md = MessageDigest.getInstance("SHA-256")
+            md.digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        }.getOrDefault(text.hashCode().toString())
+    }
+
+    private fun markRemoteContentReceived(key: String) {
+        val now = System.currentTimeMillis()
+        synchronized(recentRemoteContentHashes) {
+            val it = recentRemoteContentHashes.entries.iterator()
+            while (it.hasNext()) {
+                if (now - it.next().value > 15_000L) it.remove()
+            }
+            recentRemoteContentHashes[key] = now
+        }
+    }
+
+    private fun wasRecentlyReceivedFromRemote(key: String): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(recentRemoteContentHashes) {
+            val ts = recentRemoteContentHashes[key] ?: return false
+            return now - ts <= 15_000L
+        }
+    }
 
     @Volatile
     private var wsClient: OkHttpClient? = null
@@ -200,7 +231,7 @@ object KamSyncManager {
 
         // 1. Try all known candidate IPs first ( prioritizing an IP on the current Wi-Fi/Hotspot subnet! )
         val candidates = KamSyncConfig.getCandidateIps(context).sortedByDescending { ip ->
-            LanNetworkBinder.findMatchingLocalAddress(ip) != null
+            LanNetworkBinder.findMatchingLocalAddress(ip, context) != null
         }
 
         for (candidateIp in candidates) {
@@ -363,7 +394,64 @@ object KamSyncManager {
             val name = KamSyncConfig.getDeviceName(ctx)
             return@withContext true to "Connected to $name ($ip:$port) ✓"
         }
-        return@withContext false to "Could not reach KamSync on Wi-Fi / Hotspot. Make sure KamSync Desktop is running."
+        val vpnHint = if (LanNetworkBinder.isVpnActive(ctx)) {
+            " (اگر VPN روشن است، گزینه Bypass LAN را در VPN فعال کنید)"
+        } else ""
+        return@withContext false to ("Could not reach KamSync on Wi-Fi / Hotspot. Make sure KamSync Desktop is running.$vpnHint")
+    }
+
+    /**
+     * Automatically pushes newly copied local text or screenshots to paired KamSync Desktop
+     * when Auto-Sync is enabled (guarded by OpSec, User Incognito, and Remote Echo Suppression).
+     */
+    fun onLocalClipboardAdded(context: Context, entry: ClipboardHistoryEntry) {
+        val ctx = context.applicationContext
+        if (!KamSyncConfig.isPaired(ctx) || !KamSyncConfig.isAutoSyncEnabled(ctx)) return
+        val userIncognito = ctx.prefs().getBoolean(
+            Settings.PREF_ALWAYS_INCOGNITO_MODE,
+            Defaults.PREF_ALWAYS_INCOGNITO_MODE
+        )
+        if (userIncognito) return
+
+        if (entry.filename == null) {
+            val txt = entry.text.orEmpty()
+            if (txt.isBlank()) return
+            val key = "txt:${sha256Text(txt)}"
+            if (wasRecentlyReceivedFromRemote(key)) return
+            if (KamOpSecGuard.shouldBlock(ctx, txt)) return
+            pushEntryInternal(ctx, entry, silent = true)
+        } else {
+            val key = "file:${entry.filename}"
+            if (wasRecentlyReceivedFromRemote(key)) return
+            pushEntryInternal(ctx, entry, silent = true)
+        }
+    }
+
+    /**
+     * Triggered from the `💻 Sync` button in the Clipboard strip:
+     * reconnects, pulls queued PC clips, syncs Vault, and pushes the phone's newest clip if present.
+     */
+    fun manualSyncClipboardAndVault(context: Context) {
+        val ctx = context.applicationContext
+        if (!KamSyncConfig.isPaired(ctx)) {
+            showImeToast("ابتدا در تنظیمات KamSync با لپ‌تاپ جفت شوید")
+            return
+        }
+        scope.launch {
+            val ws = ensureConnectedInternal(ctx)
+            if (ws != null) {
+                pullPendingClipsFromLaptopInternal(ctx)
+                pushVaultSyncInternal(ctx, ws)
+                val latestEntry = runCatching { ClipboardDao.getInstance(ctx)?.getAll()?.firstOrNull() }.getOrNull()
+                if (latestEntry != null) {
+                    onLocalClipboardAdded(ctx, latestEntry)
+                }
+                showImeToast("💻 همگام‌سازی با لپ‌تاپ انجام شد ✓")
+            } else {
+                val vpnTip = if (LanNetworkBinder.isVpnActive(ctx)) " (Bypass LAN را در VPN بررسی کنید)" else ""
+                showImeToast("لپ‌تاپ در شبکه وای‌فای/هات‌اسپات یافت نشد$vpnTip")
+            }
+        }
     }
 
     fun sendClipboardEntryToLaptop(context: Context, entry: ClipboardHistoryEntry) {
@@ -372,13 +460,17 @@ object KamSyncManager {
             showImeToast("Pair Laptop in KamSync Settings first")
             return
         }
+        pushEntryInternal(ctx, entry, silent = false)
+    }
 
+    private fun pushEntryInternal(context: Context, entry: ClipboardHistoryEntry, silent: Boolean) {
+        val ctx = context.applicationContext
         scope.launch {
             if (entry.filename == null) {
                 val txt = entry.text.orEmpty()
                 if (txt.isBlank()) return@launch
                 if (KamOpSecGuard.shouldBlock(ctx, txt)) {
-                    showImeToast(ctx.getString(R.string.kam_opsec_blocked))
+                    if (!silent) showImeToast(ctx.getString(R.string.kam_opsec_blocked))
                     return@launch
                 }
                 val clipId = UUID.randomUUID().toString()
@@ -395,16 +487,18 @@ object KamSyncManager {
                 val ws = ensureConnectedInternal(ctx)
                 val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
                     postClipViaHttpFallback(ctx, msg)
-                showImeToast(if (ok) "Sent to Laptop (KamSync) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
+                if (!silent) {
+                    showImeToast(if (ok) "Sent to Laptop (KamSync) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
+                }
             } else {
                 val imgFile = KamClipboardPolicy.resolveClipboardFile(entry)
                 if (imgFile == null) {
-                    showImeToast("Image file unavailable")
+                    if (!silent) showImeToast("Image file unavailable")
                     return@launch
                 }
                 val webpBase64 = encodeImageFileToWebpBase64(imgFile)
                 if (webpBase64.isNullOrEmpty()) {
-                    showImeToast("Failed to compress image to WebP")
+                    if (!silent) showImeToast("Failed to compress image to WebP")
                     return@launch
                 }
                 val clipId = UUID.randomUUID().toString()
@@ -421,7 +515,9 @@ object KamSyncManager {
                 val ws = ensureConnectedInternal(ctx)
                 val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
                     postClipViaHttpFallback(ctx, msg)
-                showImeToast(if (ok) "Image sent to Laptop (WebP) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
+                if (!silent) {
+                    showImeToast(if (ok) "Image sent to Laptop (WebP) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
+                }
             }
         }
     }
@@ -472,8 +568,13 @@ object KamSyncManager {
                     return // Deduplicate if delivered via both WS and pending pull
                 }
 
-                val isIncognito = runCatching { Settings.getValues()?.mIncognitoModeEnabled == true }.getOrDefault(false)
-                if (isIncognito) return
+                val userIncognito = runCatching {
+                    context.prefs().getBoolean(
+                        Settings.PREF_ALWAYS_INCOGNITO_MODE,
+                        Defaults.PREF_ALWAYS_INCOGNITO_MODE
+                    )
+                }.getOrDefault(false)
+                if (userIncognito) return
 
                 val contentType = obj["contentType"]?.jsonPrimitive?.contentOrNull ?: "text"
                 val ts = obj["timestamp"]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
@@ -481,12 +582,13 @@ object KamSyncManager {
                 if (contentType == "text") {
                     val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     if (text.isBlank() || KamOpSecGuard.shouldBlock(context, text)) return
+                    markRemoteContentReceived("txt:${sha256Text(text)}")
 
                     scope.launch(Dispatchers.Main) {
+                        ClipboardDao.getInstance(context)?.addClip(ts, false, text, context, fromRemoteSync = true)
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("KamSync", text))
-                        ClipboardDao.getInstance(context)?.addClip(ts, false, text)
-                        showImeToast("💻 Received clipboard from Laptop")
+                        runCatching { cm?.setPrimaryClip(ClipData.newPlainText("KamSync", text)) }
+                        showImeToast("💻 متن از لپ‌تاپ دریافت شد ✓")
                     }
                 } else if (contentType == "image") {
                     val b64 = obj["imageBase64"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -498,6 +600,7 @@ object KamSyncManager {
                     val clipDir = File(context.filesDir, "clipboard").apply { mkdirs() }
                     val tmpImg = File(clipDir, "kamsync_${System.currentTimeMillis()}.webp")
                     runCatching { tmpImg.writeBytes(bytes) }.onFailure { return }
+                    markRemoteContentReceived("file:${tmpImg.name}")
 
                     val authority = context.getString(R.string.clipboard_provider_authority)
                     val uri = runCatching { FileProvider.getUriForFile(context, authority, tmpImg) }.getOrNull()
@@ -519,7 +622,7 @@ object KamSyncManager {
                             )
                             runCatching { cm?.setPrimaryClip(clip) }
                         }
-                        showImeToast("💻 Image received from Laptop")
+                        showImeToast("💻 تصویر از لپ‌تاپ دریافت شد ✓")
                     }
                 }
             }

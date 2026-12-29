@@ -70,23 +70,51 @@ class ClipboardHistoryManager(
     // todo for later
     //  setting whether to store sensitive clip data?
     //  care about other clip items than first?
-    private fun fetchPrimaryClip() {
+    fun fetchPrimaryClip() {
         if (tempPrimaryClip) return // avoid updating history
-        // Dual Incognito Guard: pause clipboard history recording while Incognito is active
-        if (latinIME.mSettings.current.mIncognitoModeEnabled) return
-        val clipData = clipboardManager.primaryClip ?: return
+        if (!latinIME.mSettings.current.mClipboardHistoryEnabled) return
+        // Respect user-toggled Incognito mode from keyboard menu (NOT stale mNoLearning from search bars!)
+        val userIncognito = latinIME.prefs().getBoolean(
+            Settings.PREF_ALWAYS_INCOGNITO_MODE,
+            Defaults.PREF_ALWAYS_INCOGNITO_MODE
+        )
+        if (userIncognito) return
+        if (latinIME.isInputViewShown && latinIME.mSettings.current.mInputAttributes.mIsPasswordField) return
+
+        val clipData = runCatching { clipboardManager.primaryClip }.getOrNull() ?: return
         if (clipData.itemCount == 0) return
-        val clipItem = clipData.getItemAt(0) ?: return
         val description = clipData.description ?: return
+        // Skip clips explicitly marked as sensitive passwords by Android 13+ password managers
+        if (ClipboardManagerCompat.getClipSensitivity(description) == true) return
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
 
-        if (description.hasMimeType("text/*")) {
-            val content = clipItem.coerceToText(latinIME)
-            if (TextUtils.isEmpty(content)) return
-            // OpSec Zero-Leak Guard: do not record sensitive API keys / tokens
-            if (com.kam.keyboard.ext.security.KamOpSecGuard.shouldBlock(latinIME, content)) return
-            clipboardDao?.addClip(timeStamp, false, content.toString())
-        } else if (maySaveFromUri(clipItem.uri, latinIME)) {
+        // Inspect items: prioritize image/screenshot URIs BEFORE text/* so dual-MIME image clips aren't dropped!
+        for (i in 0 until clipData.itemCount) {
+            val item = clipData.getItemAt(i) ?: continue
+            val uri = item.uri
+            if (uri != null) {
+                val resolverMime = runCatching { latinIME.contentResolver.getType(uri) }.getOrNull()
+                val isImageMime = description.hasMimeType("image/*") ||
+                    resolverMime?.startsWith("image/", ignoreCase = true) == true
+                if (isImageMime && maySaveFromUri(uri, latinIME)) {
+                    clipboardDao?.addClipUri(timeStamp, false, uri, description, latinIME)
+                    return
+                }
+            }
+        }
+
+        val clipItem = clipData.getItemAt(0) ?: return
+        if (description.hasMimeType("text/*") || clipItem.text != null) {
+            val content = runCatching { clipItem.coerceToText(latinIME) }.getOrNull()
+            if (!TextUtils.isEmpty(content)) {
+                val textStr = content.toString()
+                if (com.kam.keyboard.ext.security.KamOpSecGuard.shouldBlock(latinIME, textStr)) return
+                clipboardDao?.addClip(timeStamp, false, textStr, latinIME)
+                return
+            }
+        }
+
+        if (maySaveFromUri(clipItem.uri, latinIME)) {
             clipboardDao?.addClipUri(timeStamp, false, clipItem.uri, description, latinIME)
         }
     }
@@ -189,7 +217,11 @@ class ClipboardHistoryManager(
 
         // get the content, or return null
         if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
-        if (latinIME.mSettings.current.mIncognitoModeEnabled) return null
+        val userIncognito = latinIME.prefs().getBoolean(
+            Settings.PREF_ALWAYS_INCOGNITO_MODE,
+            Defaults.PREF_ALWAYS_INCOGNITO_MODE
+        )
+        if (userIncognito) return null
         if (dontShowCurrentSuggestion) return null
         if (parent == null) return null
         val clipData = clipboardManager.primaryClip ?: return null
@@ -279,19 +311,33 @@ class ClipboardHistoryManager(
         const val RECENT_TIME_MILLIS = 3 * 60 * 1000L // 3 minutes (for clipboard suggestions)
 
         private fun maySaveFromUri(uri: Uri?, context: Context): Boolean {
-            val maxSize = context.prefs().getInt(Settings.PREF_CLIPBOARD_FILES_SIZE_LIMIT, Defaults.PREF_CLIPBOARD_FILES_SIZE_LIMIT)
+            val maxBytes = context.prefs().getInt(
+                Settings.PREF_CLIPBOARD_FILES_SIZE_LIMIT,
+                Defaults.PREF_CLIPBOARD_FILES_SIZE_LIMIT
+            ).toLong() * 1_000_000L
             val saveUriData = context.prefs().getBoolean(Settings.PREF_CLIPBOARD_USE_FILES, Defaults.PREF_CLIPBOARD_USE_FILES)
             if (uri == null || !saveUriData) return false
-            try {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null).use {
-                    if (it?.moveToFirst() != true) return false
-                    val size = it.getLong(0)
-                    return size <= maxSize * 1000000 // maxSize is megabytes
+
+            // 1. Try OpenableColumns.SIZE if the ContentProvider exposes it
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                        val size = cursor.getLong(0)
+                        if (size > 0L) return size <= maxBytes
+                    }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "error checking clip size", e) // happens with SecurityException: Permission Denial
-                return false
             }
+
+            // 2. Fallback for screenshot/gallery providers that omit OpenableColumns.SIZE: check AssetFileDescriptor or openInputStream
+            runCatching {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                    val len = afd.length
+                    return if (len > 0L) len <= maxBytes else true
+                }
+            }
+            return runCatching {
+                context.contentResolver.openInputStream(uri)?.use { true } ?: false
+            }.getOrDefault(false)
         }
     }
 }
