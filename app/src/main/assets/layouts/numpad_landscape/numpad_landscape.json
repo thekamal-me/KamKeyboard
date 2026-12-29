@@ -1,46 +1,45 @@
 [
   [
-    { "label": "(", "type": "function", "popup": { "relevant": [ { "label": "[" }, { "label": "{" } ] } },
-    { "label": ")", "type": "function", "popup": { "relevant": [ { "label": "]" }, { "label": "}" } ] } },
-    { "label": ":", "type": "function" },
-    { "label": "1", "type": "numeric", "width": 0.3 },
-    { "label": "2", "type": "numeric", "width": 0.3 },
-    { "label": "3", "type": "numeric", "width": 0.3 },
-    { "label": "+", "type": "function", "popup": { "main": { "label": "±" } } },
-    { "label": "-", "type": "function", "popup": { "main": { "label": "~" } } },
-    { "label": "space", "type": "function" }
+    { "label": "#", "type": "function", "width": 0.12 },
+    { "label": "1", "type": "numeric", "width": 0.126 },
+    { "label": "2", "type": "numeric", "width": 0.128 },
+    { "label": "3", "type": "numeric", "width": 0.126 },
+    { "label": "$", "width": 0.10, "popup": { "relevant": [{ "label": "€" }, { "label": "£" }, { "label": "¥" }, { "label": "﷼" }] } },
+    { "label": "&", "width": 0.10 },
+    { "label": "_", "width": 0.10 },
+    { "label": "-", "width": 0.10, "popup": { "relevant": [{ "label": "–" }, { "label": "—" }] } },
+    { "label": "?", "width": 0.10, "popup": { "relevant": [{ "label": "¿" }] } }
   ],
   [
-    { "label": "!", "type": "function" },
-    { "label": "?", "type": "function" },
-    { "label": ";", "type": "function" },
-    { "label": "4", "type": "numeric", "width": 0.3 },
-    { "label": "5", "type": "numeric", "width": 0.3 },
-    { "label": "6", "type": "numeric", "width": 0.3 },
-    { "label": "*", "type": "function", "popup": { "main":  { "label": "×" } } },
-    { "label": "/", "type": "function", "popup": { "main":  { "label": "÷" } } },
-    { "label": "delete" }
+    { "label": "@", "type": "function", "width": 0.12 },
+    { "label": "4", "type": "numeric", "width": 0.126 },
+    { "label": "5", "type": "numeric", "width": 0.128 },
+    { "label": "6", "type": "numeric", "width": 0.126 },
+    { "label": "(", "width": 0.10, "popup": { "relevant": [{ "label": "[" }, { "label": "{" }, { "label": "<" }] } },
+    { "label": ")", "width": 0.10, "popup": { "relevant": [{ "label": "]" }, { "label": "}" }, { "label": ">" }] } },
+    { "label": "=", "width": 0.10, "popup": { "relevant": [{ "label": "≠" }, { "label": "≈" }] } },
+    { "label": "+", "width": 0.10, "popup": { "relevant": [{ "label": "±" }] } },
+    { "label": "!", "width": 0.10, "popup": { "relevant": [{ "label": "¡" }] } }
   ],
   [
-    { "label": "|", "type": "function" },
-    { "label": "$$$", "type": "function" },
-    { "label": "&", "type": "function" },
-    { "label": "7", "type": "numeric", "width": 0.3 },
-    { "label": "8", "type": "numeric", "width": 0.3 },
-    { "label": "9", "type": "numeric", "width": 0.3 },
-    { "label": "#", "type": "function" },
-    { "label": "%", "type": "function", "popup": { "main":  { "label": "‰" } } },
-    { "label": "action" }
+    { "label": "symbol", "width": 0.12 },
+    { "label": "7", "type": "numeric", "width": 0.126 },
+    { "label": "8", "type": "numeric", "width": 0.128 },
+    { "label": "9", "type": "numeric", "width": 0.126 },
+    { "label": "'", "width": 0.10, "popup": { "relevant": [{ "label": "’" }, { "label": "`" }] } },
+    { "label": ":", "width": 0.10, "popup": { "relevant": [{ "label": ";" }] } },
+    { "label": "%", "width": 0.10, "popup": { "relevant": [{ "label": "‰" }] } },
+    { "label": "/", "width": 0.10, "popup": { "relevant": [{ "label": "\\" }, { "label": "÷" }] } },
+    { "label": "delete", "width": 0.10 }
   ],
   [
-    { "label": "alpha" },
-    { "label": "<", "type": "function", "popup": { "main":  { "label": "≤" } } },
-    { "label": ">", "type": "function", "popup": { "main":  { "label": "≥" } } },
-    { "label": "comma", "type": "numeric", "width": 0.3, "labelFlags": 1073741824 },
-    { "label": "0", "type": "numeric", "width": 0.3 },
-    { "label": "period", "type": "numeric", "width": 0.3 },
-    { "label": "=", "type": "function", "popup": { "relevant": [ { "label": "≠"}, { "label": "≈"} ] } },
-    { "label": "=", "type": "function", "popup": { "relevant": [ { "label": "≠"}, { "label": "≈"} ] } },
-    { "label": "symbol" }
+    { "label": "alpha", "width": 0.12 },
+    { "label": ",", "width": 0.126 },
+    { "label": "0", "type": "numeric", "width": 0.128 },
+    { "label": ".", "width": 0.126 },
+    { "label": "\"", "width": 0.10, "popup": { "relevant": [{ "label": "“" }, { "label": "”" }, { "label": "«" }, { "label": "»" }] } },
+    { "label": "space", "width": 0.20 },
+    { "label": "*", "width": 0.10, "popup": { "relevant": [{ "label": "×" }, { "label": "^" }] } },
+    { "label": "action", "width": 0.10 }
   ]
 ]

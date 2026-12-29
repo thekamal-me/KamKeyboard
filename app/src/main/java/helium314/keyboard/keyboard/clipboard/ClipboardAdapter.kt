@@ -3,6 +3,7 @@
 package helium314.keyboard.keyboard.clipboard
 
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -12,11 +13,14 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import helium314.keyboard.keyboard.KeyboardTypeface
 import helium314.keyboard.latin.ClipboardHistoryEntry
 import helium314.keyboard.latin.ClipboardHistoryManager
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.isDarkColor
+import kotlin.math.abs
 
 class ClipboardAdapter(
        val clipboardLayoutParams: ClipboardLayoutParams,
@@ -69,7 +73,7 @@ class ClipboardAdapter(
             contentTextView = view.findViewById<TextView>(R.id.clipboard_entry_text_content).apply {
                 typeface = itemTypeFace
                 setTextColor(itemTextColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, itemTextSize)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, itemTextSize * 0.92f)
             }
             contentImageView = view.findViewById(R.id.clipboard_entry_image_content)
             clipboardLayoutParams.setItemProperties(view)
@@ -81,13 +85,24 @@ class ClipboardAdapter(
             if (historyEntry == null) return
             itemView.tag = historyEntry.id
             if (historyEntry.filename != null) {
+                contentTextView.setTextColor(itemTextColor)
                 historyEntry.setImageAndDescription(contentImageView, contentTextView)
             } else {
-                contentTextView.text = historyEntry.text?.take(1000) // truncate displayed text for performance reasons
+                val snippet = historyEntry.text?.take(1000)
+                contentTextView.text = snippet
+                KeyboardTypeface.applyToTextView(contentTextView, snippet, itemTypeFace ?: Typeface.DEFAULT)
+                contentTextView.setTextColor(resolveSamsungClipboardAccentColor(historyEntry))
             }
             pinnedIconView.visibility = if (historyEntry.isPinned) View.VISIBLE else View.GONE
             contentImageView.visibility = if (historyEntry.filename != null) View.VISIBLE else View.GONE
             contentTextView.visibility = if (contentTextView.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+
+        private fun resolveSamsungClipboardAccentColor(entry: ClipboardHistoryEntry): Int {
+            val cardBg = Settings.getValues().mColors.get(ColorType.KEY_BACKGROUND)
+            val palette = if (isDarkColor(cardBg)) DARK_CLIP_TEXT_PALETTE else LIGHT_CLIP_TEXT_PALETTE
+            val seed = abs((entry.text?.hashCode() ?: entry.id.toInt()))
+            return palette[seed % palette.size]
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -115,5 +130,25 @@ class ClipboardAdapter(
             )
             return true
         }
+    }
+
+    companion object {
+        // Samsung Keyboard inspired jewel-tone & pastel text accents for 3-column clipboard cards
+        private val LIGHT_CLIP_TEXT_PALETTE = intArrayOf(
+            Color.parseColor("#C45A1A"), // Warm Amber Orange
+            Color.parseColor("#5B328A"), // Deep Royal Purple
+            Color.parseColor("#C0392B"), // Coral Crimson
+            Color.parseColor("#B45309"), // Golden Ochre
+            Color.parseColor("#3730A3"), // Deep Indigo
+            Color.parseColor("#0E7490")  // Ocean Teal Blue
+        )
+        private val DARK_CLIP_TEXT_PALETTE = intArrayOf(
+            Color.parseColor("#FDBA74"), // Soft Amber
+            Color.parseColor("#D8B4FE"), // Soft Lavender Purple
+            Color.parseColor("#FCA5A5"), // Soft Coral
+            Color.parseColor("#FDE047"), // Warm Gold
+            Color.parseColor("#A5B4FC"), // Soft Indigo
+            Color.parseColor("#67E8F9")  // Luminous Cyan
+        )
     }
 }

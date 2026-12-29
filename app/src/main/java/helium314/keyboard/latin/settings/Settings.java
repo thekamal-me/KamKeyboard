@@ -440,7 +440,9 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
         String pref = isLandscape
                       ? (isFolded ? PREF_ENABLE_SPLIT_KEYBOARD_FOLDED_LANDSCAPE : PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE)
                       : (isFolded ? PREF_ENABLE_SPLIT_KEYBOARD_FOLDED : PREF_ENABLE_SPLIT_KEYBOARD);
-        return prefs.getBoolean(pref, Defaults.PREF_ENABLE_SPLIT_KEYBOARD);
+        // Enable Samsung-style comfortable split keyboard by default in Landscape orientation
+        boolean defaultSplit = isLandscape || Defaults.PREF_ENABLE_SPLIT_KEYBOARD;
+        return prefs.getBoolean(pref, defaultSplit);
     }
 
     public static float readSplitSpacerScale(SharedPreferences prefs, boolean landscape, boolean folded) {

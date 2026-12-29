@@ -815,8 +815,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         final int width = key.getWidth();
         final int height = key.getHeight();
-        // Skip language label on narrow auxiliary space keys (e.g. 15% calculator numpad right-column space key)
-        if (keyboard.mOccupiedWidth > 0 && width < keyboard.mOccupiedWidth * 0.24f) {
+        final boolean isSplitKeyboard = Settings.getValues().mIsSplitKeyboardEnabled;
+        // Skip language label on narrow auxiliary space keys (e.g. numpad space key), EXCEPT split landscape dual spacebars!
+        if (!isSplitKeyboard && keyboard.mOccupiedWidth > 0 && width < keyboard.mOccupiedWidth * 0.24f) {
             return;
         }
         paint.setTextAlign(Align.CENTER);
@@ -829,6 +830,10 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         } else if (DebugFlags.DEBUG_ENABLED) {
             final String l = KeyboardSwitcher.getInstance().getLocaleAndConfidenceInfo();
             spaceText = l != null ? l : layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
+        } else if (isSplitKeyboard) {
+            spaceText = com.kam.keyboard.ext.theme.KamTypography.formatSplitSpacebarLabel(
+                    keyboard.mId.getSubtype(),
+                    layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width));
         } else {
             final boolean compactArrows = keyboard.mOccupiedWidth > 0 && width < keyboard.mOccupiedWidth * 0.48f;
             final String formatted = com.kam.keyboard.ext.theme.KamTypography.formatSpacebarLabel(
@@ -857,7 +862,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         } else {
             paint.clearShadowLayer();
         }
-        paint.setColor(mLanguageOnSpacebarTextColor);
+        paint.setColor(com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.resolveSpacebarTextColor(
+                getContext(), mLanguageOnSpacebarTextColor));
         paint.setAlpha(mLanguageOnSpacebarAnimAlpha);
         if (!fitsTextIntoWidth(safeWidth, spaceText, paint)) {
             final float textWidth = TypefaceUtils.getStringWidth(spaceText, paint);

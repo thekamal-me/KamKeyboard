@@ -307,16 +307,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.isVisible = settingsValues.mIncognitoModeEnabled || toolbarIsExpandable
         val hasActiveSuggestions = isExternalSuggestionVisible || suggestedWords.wordCountToShow > 0
 
-        if (hasActiveSuggestions && isToolbarExpandedState) {
-            // Automatically collapse expanded toolbar as soon as live word predictions arrive
-            isToolbarExpandedState = false
-            toolbarExpandKey.scaleX = 1f * direction
-        }
-
         if (isToolbarExpandedState) {
             toolbarContainer.isVisible = true
             suggestionsStrip.isVisible = false
             pinnedKeys.isVisible = false
+            toolbarExpandKey.scaleX = -1f * direction
             (toolbarExpandKey.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                 lp.width = edgeKeyMinWidth
                 lp.weight = 0f
@@ -324,6 +319,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             }
         } else {
             toolbarContainer.isVisible = false
+            toolbarExpandKey.scaleX = 1f * direction
             if (hasActiveSuggestions) {
                 suggestionsStrip.isVisible = true
                 pinnedKeys.isVisible = false
@@ -358,6 +354,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             context, suggestedWords, suggestionsStrip, this
         )
         isExternalSuggestionVisible = false
+        if (suggestions.wordCountToShow > 0 && isToolbarExpandedState && Settings.getValues().mAutoHideToolbar) {
+            isToolbarExpandedState = false
+        }
         updateKeys()
     }
 
@@ -446,7 +445,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
         if (view === toolbarExpandKey) {
-            setToolbarVisibility(toolbarContainer.visibility != VISIBLE)
+            setToolbarVisibility(!isToolbarExpandedState)
+            return
         }
 
         // tag for word views is set in SuggestionStripLayoutHelper (setupWordViewsTextAndColor, layoutPunctuationSuggestions)
@@ -592,6 +592,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     private fun clear() {
         suggestionsStrip.removeAllViews()
+        isExternalSuggestionVisible = false
         if (DEBUG_SUGGESTIONS) removeAllDebugInfoViews()
         if (!toolbarContainer.isVisible)
             suggestionsStrip.isVisible = true

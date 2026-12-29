@@ -127,6 +127,8 @@ object KamSyncManager {
     @Volatile
     private var activeSocket: WebSocket? = null
     @Volatile
+    private var activeBridge: PhoneBridgeServer.BridgeSession? = null
+    @Volatile
     private var appCtx: Context? = null
     @Volatile
     private var reconnectJob: Job? = null
@@ -145,6 +147,63 @@ object KamSyncManager {
         val ctx = context.applicationContext
         appCtx = ctx
         ensureHttpClients(ctx)
+        PhoneBridgeServer.ensureStarted(ctx)
+    }
+
+    internal fun onBridgeSessionConnected(context: Context, session: PhoneBridgeServer.BridgeSession) {
+        val prev = activeBridge
+        activeBridge = session
+        if (prev != null && prev !== session) {
+            runCatching { prev.close() }
+        }
+        lastFailureError = ""
+        _connectionState.value = true
+        _statusDetail.value = "Connected to ${session.deviceName} (${session.remoteIp}) ✓"
+        pushVaultSyncViaBridge(context, session)
+    }
+
+    internal fun onBridgeSessionDisconnected(session: PhoneBridgeServer.BridgeSession) {
+        if (activeBridge === session) {
+            activeBridge = null
+            if (activeSocket == null) {
+                _connectionState.value = false
+            }
+        }
+    }
+
+    internal fun onBridgeMessageReceived(
+        context: Context,
+        session: PhoneBridgeServer.BridgeSession,
+        rawLine: String
+    ) {
+        val obj = runCatching { json.parseToJsonElement(rawLine).jsonObject }.getOrNull() ?: return
+        val type = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (type == "ping") {
+            val pong = buildJsonObject {
+                put("type", JsonPrimitive("pong"))
+                put("timestamp", JsonPrimitive(System.currentTimeMillis()))
+            }.toString()
+            session.sendLine(pong)
+            return
+        }
+        handleIncomingJsonObject(context, obj)
+    }
+
+    private fun sendOverActiveChannel(rawJson: String): Boolean {
+        val bridge = activeBridge
+        if (bridge != null && bridge.isAlive && bridge.sendLine(rawJson)) {
+            return true
+        }
+        val ws = activeSocket
+        if (ws != null && _connectionState.value && runCatching { ws.send(rawJson) }.getOrDefault(false)) {
+            return true
+        }
+        return false
+    }
+
+    private fun pushVaultSyncViaBridge(context: Context, session: PhoneBridgeServer.BridgeSession) {
+        val payload = buildVaultSyncJson(context)
+        session.sendLine(payload)
     }
 
     private fun ensureHttpClients(context: Context) {
@@ -182,8 +241,12 @@ object KamSyncManager {
         val ctx = context.applicationContext
         appCtx = ctx
         ensureHttpClients(ctx)
+        PhoneBridgeServer.ensureStarted(ctx)
         if (!KamSyncConfig.isPaired(ctx)) return
-        if (_connectionState.value && activeSocket != null) return
+        if (activeBridge?.isAlive == true || (_connectionState.value && activeSocket != null)) {
+            _connectionState.value = true
+            return
+        }
 
         scope.launch {
             val ws = ensureConnectedInternal(ctx)
@@ -200,8 +263,13 @@ object KamSyncManager {
     fun onKeyboardShown(context: Context) {
         val ctx = context.applicationContext
         appCtx = ctx
+        PhoneBridgeServer.ensureStarted(ctx)
         if (!KamSyncConfig.isPaired(ctx)) return
         val now = System.currentTimeMillis()
+        if (activeBridge?.isAlive == true) {
+            _connectionState.value = true
+            return
+        }
         if (_connectionState.value && activeSocket != null) {
             if (now - lastWakeCheckMs > 8000L) {
                 lastWakeCheckMs = now
@@ -217,6 +285,8 @@ object KamSyncManager {
     fun disconnect() {
         reconnectJob?.cancel()
         reconnectJob = null
+        runCatching { activeBridge?.close() }
+        activeBridge = null
         runCatching { activeSocket?.close(1000, "disconnect") }
         activeSocket = null
         _connectionState.value = false
@@ -242,6 +312,11 @@ object KamSyncManager {
 
     private suspend fun ensureConnectedInternal(context: Context): WebSocket? = connectMutex.withLock {
         ensureHttpClients(context)
+        PhoneBridgeServer.ensureStarted(context)
+        if (activeBridge?.isAlive == true) {
+            _connectionState.value = true
+            return@withLock null
+        }
         activeSocket?.let { if (_connectionState.value) return@withLock it }
 
         val token = KamSyncConfig.getToken(context)
@@ -282,6 +357,10 @@ object KamSyncManager {
             }
         }
 
+        if (activeBridge?.isAlive == true) {
+            _connectionState.value = true
+            return@withLock null
+        }
         _statusDetail.value = if (lastFailureError.isNotBlank()) {
             "Laptop unreachable ($lastFailureError)"
         } else {
@@ -449,10 +528,19 @@ object KamSyncManager {
     suspend fun testConnectionAndSync(context: Context): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val ctx = context.applicationContext
         ensureHttpClients(ctx)
+        PhoneBridgeServer.ensureStarted(ctx)
         if (!KamSyncConfig.isPaired(ctx)) {
             return@withContext false to "Not paired yet — scan QR or enter IP + Token below."
         }
-        disconnect()
+        // If Reverse Hotspot Bridge is already live, verify & sync over it immediately!
+        activeBridge?.takeIf { it.isAlive }?.let { bridge ->
+            pushVaultSyncViaBridge(ctx, bridge)
+            _connectionState.value = true
+            return@withContext true to "Connected to ${bridge.deviceName} (${bridge.remoteIp}) ✓"
+        }
+
+        runCatching { activeSocket?.close(1000, "retest") }
+        activeSocket = null
         val ws = ensureConnectedInternal(ctx)
         if (ws != null) {
             pullPendingClipsFromLaptopInternal(ctx)
@@ -460,6 +548,16 @@ object KamSyncManager {
             val port = KamSyncConfig.getPort(ctx)
             val name = KamSyncConfig.getDeviceName(ctx)
             return@withContext true to "Connected to $name ($ip:$port) ✓"
+        }
+        // Wait briefly in case UDP wake packet or KamSync Gateway scanner just connected to PhoneBridgeServer (:8767)
+        repeat(8) {
+            val bridge = activeBridge
+            if (bridge != null && bridge.isAlive) {
+                pushVaultSyncViaBridge(ctx, bridge)
+                _connectionState.value = true
+                return@withContext true to "Connected to ${bridge.deviceName} (${bridge.remoteIp}) ✓"
+            }
+            delay(300L)
         }
         if (lastFailureError.contains("401")) {
             return@withContext false to "لپ‌تاپ در دسترس است اما توکن اشتباه است — لطفاً کد QR داخل KamSync کامپیوتر را دوباره اسکن کنید."
@@ -509,10 +607,25 @@ object KamSyncManager {
             return
         }
         scope.launch {
+            PhoneBridgeServer.ensureStarted(ctx)
+            val bridge = activeBridge?.takeIf { it.isAlive }
+            if (bridge != null) {
+                pushVaultSyncViaBridge(ctx, bridge)
+                val latestEntry = runCatching { ClipboardDao.getInstance(ctx)?.getAll()?.firstOrNull() }.getOrNull()
+                if (latestEntry != null) {
+                    onLocalClipboardAdded(ctx, latestEntry)
+                }
+                showImeToast("💻 همگام‌سازی با لپ‌تاپ انجام شد ✓")
+                return@launch
+            }
             val ws = ensureConnectedInternal(ctx)
-            if (ws != null) {
-                pullPendingClipsFromLaptopInternal(ctx)
-                pushVaultSyncInternal(ctx, ws)
+            if (ws != null || activeBridge?.isAlive == true) {
+                if (ws != null) {
+                    pullPendingClipsFromLaptopInternal(ctx)
+                    pushVaultSyncInternal(ctx, ws)
+                } else {
+                    activeBridge?.let { pushVaultSyncViaBridge(ctx, it) }
+                }
                 val latestEntry = runCatching { ClipboardDao.getInstance(ctx)?.getAll()?.firstOrNull() }.getOrNull()
                 if (latestEntry != null) {
                     onLocalClipboardAdded(ctx, latestEntry)
@@ -555,9 +668,11 @@ object KamSyncManager {
                     put("timestamp", JsonPrimitive(System.currentTimeMillis()))
                 }.toString()
 
-                val ws = ensureConnectedInternal(ctx)
-                val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
-                    postClipViaHttpFallback(ctx, msg)
+                val ok = sendOverActiveChannel(msg) || run {
+                    val ws = ensureConnectedInternal(ctx)
+                    sendOverActiveChannel(msg) || (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
+                        postClipViaHttpFallback(ctx, msg)
+                }
                 if (!silent) {
                     val failMsg = if (lastFailureError.contains("401")) {
                         "توکن KamSync اشتباه است — کد QR را دوباره اسکن کنید"
@@ -588,9 +703,11 @@ object KamSyncManager {
                     put("timestamp", JsonPrimitive(System.currentTimeMillis()))
                 }.toString()
 
-                val ws = ensureConnectedInternal(ctx)
-                val ok = (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
-                    postClipViaHttpFallback(ctx, msg)
+                val ok = sendOverActiveChannel(msg) || run {
+                    val ws = ensureConnectedInternal(ctx)
+                    sendOverActiveChannel(msg) || (ws != null && runCatching { ws.send(msg) }.getOrDefault(false)) ||
+                        postClipViaHttpFallback(ctx, msg)
+                }
                 if (!silent) {
                     showImeToast(if (ok) "Image sent to Laptop (WebP) ✓" else "Laptop unreachable on Wi-Fi / Hotspot")
                 }
@@ -602,15 +719,24 @@ object KamSyncManager {
         val ctx = context.applicationContext
         if (!KamSyncConfig.isPaired(ctx)) return
         scope.launch {
-            val ws = ensureConnectedInternal(ctx) ?: return@launch
-            pushVaultSyncInternal(ctx, ws)
-            pullPendingClipsFromLaptopInternal(ctx)
+            val bridge = activeBridge?.takeIf { it.isAlive }
+            if (bridge != null) {
+                pushVaultSyncViaBridge(ctx, bridge)
+                return@launch
+            }
+            val ws = ensureConnectedInternal(ctx)
+            if (ws != null) {
+                pushVaultSyncInternal(ctx, ws)
+                pullPendingClipsFromLaptopInternal(ctx)
+            } else {
+                activeBridge?.takeIf { it.isAlive }?.let { pushVaultSyncViaBridge(ctx, it) }
+            }
         }
     }
 
-    private fun pushVaultSyncInternal(context: Context, ws: WebSocket) {
+    private fun buildVaultSyncJson(context: Context): String {
         val items = VaultRepository.getAll(context)
-        val payload = buildJsonObject {
+        return buildJsonObject {
             put("type", JsonPrimitive("vault_sync"))
             put("items", buildJsonArray {
                 items.forEach { it ->
@@ -626,7 +752,10 @@ object KamSyncManager {
                 }
             })
         }.toString()
-        runCatching { ws.send(payload) }
+    }
+
+    private fun pushVaultSyncInternal(context: Context, ws: WebSocket) {
+        runCatching { ws.send(buildVaultSyncJson(context)) }
     }
 
     private fun handleIncomingMessage(context: Context, rawText: String) {

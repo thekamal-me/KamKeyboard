@@ -3,32 +3,63 @@ package com.kam.keyboard.ext.theme
 import android.content.Context
 import android.graphics.Typeface
 import helium314.keyboard.latin.RichInputMethodSubtype
+import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.locale
 import java.util.Locale
 
 /**
- * Native soft Regular typography & spacebar language label formatter for Kam Keyboard:
- * - Uses Android's built-in soft Regular system typeface (Noto Sans Arabic Regular for Persian/Sorani,
- *   Roboto Regular for Latin scripts) — Vazirmatn completely removed.
- * - Formats spacebar label with subtle left/right arrows: `<   فارسی   >` / `<   English (US)   >`.
+ * Samsung-inspired Typography & Spacebar Formatter for Kam Keyboard:
+ * - Uses bundled `NotoNaskhArabicUI-Regular.ttf` for Persian, Arabic & Kurdish Sorani characters
+ *   (matching Samsung Keyboard's clean, legible Persian letterforms & digits `۱..۰`),
+ *   and crisp `sans-serif` Regular for Latin scripts.
+ * - Supports both standard `<   فارسی   >` / `<   English (US)   >` and compact split-landscape
+ *   `<  EN(US)  >` / `<  فارسی  >` labels (matching Samsung Landscape Split Keyboard).
  */
 object KamTypography {
-    private val nativeRegular: Typeface by lazy {
+    private val latinRegular: Typeface by lazy {
         runCatching { Typeface.create("sans-serif", Typeface.NORMAL) }.getOrDefault(Typeface.DEFAULT)
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun getVazirmatn(context: Context?): Typeface = nativeRegular
+    @Volatile
+    private var cachedPersianFont: Typeface? = null
+
+    private fun loadPersianFont(context: Context?): Typeface {
+        cachedPersianFont?.let { return it }
+        val ctx = context ?: Settings.getCurrentContext() ?: return latinRegular
+        return synchronized(this) {
+            cachedPersianFont ?: runCatching {
+                Typeface.createFromAsset(ctx.assets, "fonts/NotoNaskhArabicUI-Regular.ttf")
+            }.getOrDefault(latinRegular).also { cachedPersianFont = it }
+        }
+    }
+
+    private fun containsArabicOrPersianScript(text: CharSequence?): Boolean {
+        if (text.isNullOrEmpty()) return false
+        for (i in 0 until text.length) {
+            val c = text[i].code
+            if (c in 0x0600..0x06FF || c in 0x0750..0x077F || c in 0x08A0..0x08FF ||
+                c in 0xFB50..0xFDFF || c in 0xFE70..0xFEFF
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun getVazirmatn(context: Context?): Typeface = loadPersianFont(context)
 
     @Suppress("UNUSED_PARAMETER")
-    fun getInter(context: Context?): Typeface = nativeRegular
+    fun getInter(context: Context?): Typeface = latinRegular
 
     @JvmStatic
-    fun resolve(text: CharSequence?, fallback: Typeface): Typeface {
-        if (text.isNullOrEmpty()) return nativeRegular
-        // Keep Regular weight rather than bold/thick typefaces for soft Gboard/Samsung readability
-        return if (fallback.isBold) nativeRegular else nativeRegular
+    fun resolve(text: CharSequence?, @Suppress("UNUSED_PARAMETER") fallback: Typeface): Typeface {
+        if (text.isNullOrEmpty()) return latinRegular
+        return if (containsArabicOrPersianScript(text)) {
+            loadPersianFont(null)
+        } else {
+            latinRegular
+        }
     }
 
     @JvmStatic
@@ -44,6 +75,18 @@ object KamTypography {
     }
 
     @JvmStatic
+    fun compactSplitLanguageName(langCode: String, fallback: String): String {
+        return when (langCode.lowercase(Locale.ROOT)) {
+            "fa" -> "فارسی"
+            "en" -> "EN(US)"
+            "tr" -> "TR"
+            "ku", "kmr" -> "KU"
+            "ckb" -> "کوردی"
+            else -> fallback.take(6).ifBlank { langCode.uppercase(Locale.ROOT) }
+        }
+    }
+
+    @JvmStatic
     fun shortBadgeCode(langCode: String): String {
         return when (langCode.lowercase(Locale.ROOT)) {
             "fa" -> "فا"
@@ -55,15 +98,18 @@ object KamTypography {
         }
     }
 
-    /**
-     * Always formats spacebar label with two delicate arrows around the active language name,
-     * e.g. `<   فارسی   >` or `<   English (US)   >`.
-     */
     @JvmStatic
     fun formatSpacebarLabel(subtype: RichInputMethodSubtype?, defaultText: String): String {
         if (subtype == null) return "<   $defaultText   >"
         val display = nativeLanguageDisplayName(subtype.locale.language, defaultText)
         return "<   $display   >"
+    }
+
+    @JvmStatic
+    fun formatSplitSpacebarLabel(subtype: RichInputMethodSubtype?, defaultText: String): String {
+        if (subtype == null) return "< $defaultText >"
+        val display = compactSplitLanguageName(subtype.locale.language, defaultText)
+        return "<  $display  >"
     }
 
     data class SpaceSwipePreview(

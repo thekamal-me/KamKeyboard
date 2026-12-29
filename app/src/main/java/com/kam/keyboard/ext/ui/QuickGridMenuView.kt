@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -143,8 +144,7 @@ class QuickGridMenuView(
                 openSettingsDestination(SettingsDestination.Layouts)
             },
             MenuAction(R.string.kam_menu_themes, R.drawable.ic_settings_appearance) {
-                toggleQuickTheme()
-                onDismiss()
+                enterSamsungThemePickerMode()
             },
             MenuAction(R.string.kam_menu_resize, R.drawable.ic_arrow_horizontal_rounded) {
                 enterLiveResizeMode()
@@ -225,26 +225,199 @@ class QuickGridMenuView(
         runCatching { context.startActivity(intent) }
     }
 
-    private fun toggleQuickTheme() {
+    private fun applySelectedTheme(themeId: String) {
         val prefs = context.prefs()
-        val isNight = ResourceUtils.isNight(context.resources)
-        val curLight = prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
-        if (!isNight) {
-            val next = if (curLight == KeyboardTheme.THEME_DARK || curLight == KeyboardTheme.THEME_DARKER)
-                KeyboardTheme.THEME_LIGHT else KeyboardTheme.THEME_DARK
-            prefs.edit {
-                putBoolean(Settings.PREF_THEME_DAY_NIGHT, false)
-                putString(Settings.PREF_THEME_COLORS, next)
-            }
-        } else {
-            val curNight = prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT)
-            val next = if (curNight == KeyboardTheme.THEME_LIGHT)
-                KeyboardTheme.THEME_DARK else KeyboardTheme.THEME_LIGHT
-            prefs.edit {
-                putString(Settings.PREF_THEME_COLORS_NIGHT, next)
-            }
+        prefs.edit {
+            // Disable automatic Day/Night override when explicitly picking a theme or High Contrast preset
+            putBoolean(Settings.PREF_THEME_DAY_NIGHT, false)
+            putString(Settings.PREF_THEME_COLORS, themeId)
+            putString(Settings.PREF_THEME_COLORS_NIGHT, themeId)
+            putBoolean(Settings.PREF_THEME_KEY_BORDERS, true)
         }
         KeyboardSwitcher.getInstance().setThemeNeedsReload()
+        KeyboardSwitcher.getInstance().updateKeyboardTheme(context)
+        KeyboardSwitcher.getInstance().reloadMainKeyboard()
+    }
+
+    /**
+     * Samsung-style Theme & Modern High Contrast Swatch Picker:
+     * [Samsung Light, Samsung Dark, Yellow, Black 1, Black 2, Blue]
+     */
+    private fun enterSamsungThemePickerMode() {
+        removeAllViews()
+        subPanel = null
+        updateContainerFrame(translucentResizeMode = false)
+
+        data class SwatchSpec(
+            val id: String,
+            val title: String,
+            val outerBg: Int,
+            val innerKeyBg: Int,
+            val innerBorder: Int?,
+            val sampleTextColor: Int
+        )
+
+        val presets = listOf(
+            SwatchSpec(
+                KeyboardTheme.THEME_LIGHT,
+                "Light",
+                Color.parseColor("#ECEEF2"),
+                Color.WHITE,
+                Color.parseColor("#D4D8E0"),
+                Color.parseColor("#1C1E22")
+            ),
+            SwatchSpec(
+                KeyboardTheme.THEME_DARK,
+                "Dark",
+                Color.parseColor("#17181C"),
+                Color.parseColor("#2B2E35"),
+                Color.parseColor("#3B3F49"),
+                Color.parseColor("#F3F4F6")
+            ),
+            SwatchSpec(
+                KeyboardTheme.THEME_HC_YELLOW,
+                "Yellow",
+                Color.BLACK,
+                Color.parseColor("#FDE02F"),
+                null,
+                Color.BLACK
+            ),
+            SwatchSpec(
+                KeyboardTheme.THEME_HC_BLACK_1,
+                "Black 1",
+                Color.BLACK,
+                Color.BLACK,
+                Color.WHITE,
+                Color.WHITE
+            ),
+            SwatchSpec(
+                KeyboardTheme.THEME_HC_BLACK_2,
+                "Black 2",
+                Color.parseColor("#EAECEF"),
+                Color.parseColor("#0A0A0A"),
+                null,
+                Color.parseColor("#FDE02F")
+            ),
+            SwatchSpec(
+                KeyboardTheme.THEME_HC_BLUE,
+                "Blue",
+                Color.parseColor("#031124"),
+                Color.parseColor("#0052CC"),
+                null,
+                Color.parseColor("#FDE02F")
+            )
+        )
+
+        val curTheme = com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.activeThemeName(context)
+
+        val headerRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        val backBtn = TextView(context).apply {
+            text = "← منو"
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(cardColor)
+            }
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { showMainGrid() }
+        }
+        val titleTv = TextView(context).apply {
+            text = "تم‌ها و High Contrast سامسونگ"
+            gravity = Gravity.CENTER
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val moreBtn = TextView(context).apply {
+            text = "بیشتر ⚙"
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(cardColor)
+            }
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener {
+                onDismiss()
+                openSettingsDestination(SettingsDestination.Appearance)
+            }
+        }
+        headerRow.addView(backBtn)
+        headerRow.addView(titleTv)
+        headerRow.addView(moreBtn)
+        addView(headerRow)
+
+        val swatchGrid = GridLayout(context).apply {
+            columnCount = 3
+            rowCount = 2
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        presets.forEachIndexed { idx, spec ->
+            val selected = curTheme == spec.id
+            val tile = LinearLayout(context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(spec.outerBg)
+                    setStroke(dp(if (selected) 3 else 1), if (selected) Color.parseColor("#3B82F6") else cardColor)
+                }
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setOnClickListener {
+                    applySelectedTheme(spec.id)
+                    onDismiss()
+                }
+            }
+
+            val miniKey = TextView(context).apply {
+                text = "ا A"
+                gravity = Gravity.CENTER
+                setTextColor(spec.sampleTextColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = KamTypography.resolve("ا", Typeface.DEFAULT)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(spec.innerKeyBg)
+                    spec.innerBorder?.let { setStroke(dp(1), it) }
+                }
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+            }
+
+            val nameLabel = TextView(context).apply {
+                text = spec.title
+                val darkOuter = Color.red(spec.outerBg) + Color.green(spec.outerBg) + Color.blue(spec.outerBg) < 380
+                setTextColor(if (darkOuter) Color.WHITE else Color.parseColor("#1E293B"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                gravity = Gravity.CENTER
+                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                }
+            }
+
+            tile.addView(miniKey)
+            tile.addView(nameLabel)
+
+            val gl = GridLayout.LayoutParams(
+                GridLayout.spec(idx / 3, 1f),
+                GridLayout.spec(idx % 3, 1f)
+            ).apply {
+                width = 0
+                height = 0
+                val m = dp(4)
+                setMargins(m, m, m, m)
+            }
+            swatchGrid.addView(tile, gl)
+        }
+
+        addView(swatchGrid)
     }
 
     /**

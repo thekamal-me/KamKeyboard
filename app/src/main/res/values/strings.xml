@@ -759,6 +759,10 @@ New dictionary:
     <string name="theme_name_sand" tools:keep="@string/theme_name_sand">Sand</string>
     <!-- Theme name for violette theme -->
     <string name="theme_name_violette" tools:keep="@string/theme_name_violette">Violette</string>
+    <string name="theme_name_hc_yellow" tools:keep="@string/theme_name_hc_yellow">High Contrast Yellow</string>
+    <string name="theme_name_hc_black_1" tools:keep="@string/theme_name_hc_black_1">High Contrast Black 1</string>
+    <string name="theme_name_hc_black_2" tools:keep="@string/theme_name_hc_black_2">High Contrast Black 2</string>
+    <string name="theme_name_hc_blue" tools:keep="@string/theme_name_hc_blue">High Contrast Blue</string>
     <!-- Theme name for user-defined theme -->
     <string name="theme_name_user" tools:keep="@string/theme_name_user">User-Defined</string>
     <!-- Theme name for user-defined theme night mode theme -->

@@ -74,8 +74,8 @@
     <fraction name="config_emoji_keyboard_key_label_size">78%p</fraction>
     <integer name="config_emoji_keyboard_max_recents_key_count">80</integer>
 
-    <!-- Clipboard keyboard -->
-    <integer name="config_clipboard_keyboard_col_count">2</integer>
+    <!-- Clipboard keyboard (Samsung 3-column masonry grid) -->
+    <integer name="config_clipboard_keyboard_col_count">3</integer>
 
     <!-- Floating keyboard -->
     <dimen name="config_floating_handle_height">30dp</dimen>

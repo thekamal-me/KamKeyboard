@@ -37,8 +37,8 @@ android {
         applicationId = "com.kam.keyboard"
         minSdk = 21
         targetSdk = 37
-        versionCode = System.getenv("KAM_VERSION_CODE")?.toIntOrNull() ?: 10400
-        versionName = System.getenv("KAM_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.4.0"
+        versionCode = System.getenv("KAM_VERSION_CODE")?.toIntOrNull() ?: 10500
+        versionName = System.getenv("KAM_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.5.0"
         buildConfigField("String", "GITHUB_REPO", "\"thekamal-me/KamKeyboard\"")
         ndk {
             abiFilters.clear()

@@ -340,13 +340,19 @@ public class KeyboardView extends View {
 
         if (!key.isSpacer()) {
             final Keyboard kb = getKeyboard();
-            final boolean isCapsLockedShift = key.isShift() && kb != null
-                    && kb.mId.getElement() == KeyboardElement.ALPHABET_SHIFT_LOCKED;
-            final Drawable background = isCapsLockedShift
-                    ? mActionKeyBackground
-                    : key.selectBackgroundDrawable(
-                            mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
-            onDrawKeyBackground(key, canvas, background);
+            if (!(this instanceof PopupKeysKeyboardView)
+                    && com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.drawKeyBackgroundIfHighContrast(
+                            getContext(), canvas, key, kb)) {
+                // High-contrast key background (including orange top number row / white & yellow borders) drawn directly
+            } else {
+                final boolean isCapsLockedShift = key.isShift() && kb != null
+                        && kb.mId.getElement() == KeyboardElement.ALPHABET_SHIFT_LOCKED;
+                final Drawable background = isCapsLockedShift
+                        ? mActionKeyBackground
+                        : key.selectBackgroundDrawable(
+                                mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
+                onDrawKeyBackground(key, canvas, background);
+            }
         }
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
@@ -433,14 +439,17 @@ public class KeyboardView extends View {
             if (key.isEnabled()) {
                 if (StringUtilsKt.isEmoji(label))
                     paint.setColor(key.selectTextColor(params) | 0xFF000000); // ignore alpha for emojis (though actually color isn't applied anyway and we could just set white)
-                else if (key.hasActionKeyBackground())
-                    paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
-                else if (this instanceof EmojiPageKeyboardView)
-                    paint.setColor(mColors.get(ColorType.EMOJI_KEY_TEXT));
                 else if (this instanceof PopupKeysKeyboardView)
                     paint.setColor(key.isPressed() ? Color.WHITE : mColors.get(ColorType.POPUP_KEY_TEXT));
-                else
-                    paint.setColor(key.selectTextColor(params));
+                else if (this instanceof EmojiPageKeyboardView)
+                    paint.setColor(mColors.get(ColorType.EMOJI_KEY_TEXT));
+                else {
+                    final int baseColor = key.hasActionKeyBackground()
+                            ? mColors.get(ColorType.ACTION_KEY_ICON)
+                            : key.selectTextColor(params);
+                    paint.setColor(com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.resolveKeyLabelColor(
+                            getContext(), key, keyboard, baseColor));
+                }
                 // Set a drop shadow for the text if the shadow radius is positive value.
                 if (mKeyTextShadowRadius > 0.0f) {
                     paint.setShadowLayer(mKeyTextShadowRadius, 0.0f, 0.0f, params.mTextShadowColor);
@@ -641,6 +650,11 @@ public class KeyboardView extends View {
     }
 
     private void setKeyIconColor(Key key, Drawable icon, Keyboard keyboard) {
+        if (!(this instanceof PopupKeysKeyboardView)
+                && com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.applyHighContrastIconTintIfNeeded(
+                        getContext(), key, keyboard, icon)) {
+            return;
+        }
         if (key.hasActionKeyBackground()) {
             mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
         } else if (key.isShift() && keyboard != null) {

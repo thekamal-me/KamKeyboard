@@ -40,8 +40,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textDirection="firstStrong"
+            android:lineSpacingMultiplier="1.08"
             android:ellipsize="end"
-            android:maxLines="3"/>
+            android:maxLines="6"/>
     </LinearLayout>
 
 </LinearLayout>

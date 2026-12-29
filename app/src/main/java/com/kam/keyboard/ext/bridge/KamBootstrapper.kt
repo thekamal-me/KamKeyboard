@@ -22,6 +22,7 @@ object KamBootstrapper {
     var requestVaultSyncToLaptop: ((Context) -> Unit)? = null
 
     private const val PREF_MIG_PREDICTIONS_V130 = "kam_mig_predictions_v130"
+    private const val PREF_MIG_SAMSUNG_LANDSCAPE_V150 = "kam_mig_samsung_landscape_v150"
 
     fun init(appContext: Context) {
         if (initialized) return
@@ -37,6 +38,13 @@ object KamBootstrapper {
                     .putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT, false)
                     .putBoolean(Settings.PREF_AUTO_HIDE_TOOLBAR, true)
                     .putBoolean(PREF_MIG_PREDICTIONS_V130, true)
+                    .apply()
+            }
+            if (!prefs.getBoolean(PREF_MIG_SAMSUNG_LANDSCAPE_V150, false)) {
+                prefs.edit()
+                    .putBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE, true)
+                    .putBoolean(Settings.PREF_ENABLE_SPLIT_KEYBOARD_FOLDED_LANDSCAPE, true)
+                    .putBoolean(PREF_MIG_SAMSUNG_LANDSCAPE_V150, true)
                     .apply()
             }
         }

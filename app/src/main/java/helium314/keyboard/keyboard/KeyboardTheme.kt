@@ -65,8 +65,16 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_PINK = "pink"
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
+        const val THEME_HC_YELLOW = "hc_yellow"
+        const val THEME_HC_BLACK_1 = "hc_black_1"
+        const val THEME_HC_BLACK_2 = "hc_black_2"
+        const val THEME_HC_BLUE = "hc_blue"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
             if (!isNight) THEME_LIGHT else null, THEME_DARK,
+            THEME_HC_YELLOW,
+            THEME_HC_BLACK_1,
+            THEME_HC_BLACK_2,
+            THEME_HC_BLUE,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
             if (prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) == STYLE_HOLO) THEME_HOLO_WHITE else null,
             THEME_DARKER,
@@ -155,29 +163,91 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 THEME_LIGHT -> DefaultColors(
                     themeStyle,
                     hasBorders,
-                    "#2B64C8".toColorInt(), // Gboard Material You rich blue Enter/Action key
-                    "#EEF3F8".toColorInt(), // Ice-blue background
-                    "#FFFFFF".toColorInt(), // Pure white letter keys
-                    "#D8E6FB".toColorInt(), // Pastel blue control keys (Shift, Backspace, !#1, side keys)
+                    "#D4D8E0".toColorInt(), // Clean Samsung One UI cool-gray Enter/Action key (with dark icon)
+                    "#ECEEF2".toColorInt(), // Soft Samsung silver-gray background
+                    "#FFFFFF".toColorInt(), // Pure crisp white letter & number keys
+                    "#D4D8E0".toColorInt(), // Samsung cool-gray functional keys (Shift, Backspace, !#1)
                     "#FFFFFF".toColorInt(), // Pure white Spacebar
-                    "#1C232E".toColorInt(), // Crisp soft dark key text
-                    "#9AA7B8".toColorInt(), // Subtle low-contrast merged-letter hint text
-                    "#1C232E".toColorInt(), // Suggestion & toolbar icon tint
-                    "#56657A".toColorInt(), // Spacebar language label tint
+                    "#1C1E22".toColorInt(), // Crisp dark charcoal key text
+                    "#8D95A3".toColorInt(), // Subtle merged-letter hint text
+                    "#1C1E22".toColorInt(), // Suggestion & toolbar icon tint
+                    "#4A515D".toColorInt(), // Spacebar language label tint
+                    "#3B66D4".toColorInt(), // Gesture trail & active highlight blue
                     keyboardBackground = backgroundImage
                 )
                 THEME_DARK -> DefaultColors(
                     themeStyle,
                     hasBorders,
-                    "#3B78E7".toColorInt(), // Coordinated Gboard dark-mode blue Enter/Action key
-                    "#151A22".toColorInt(), // Charcoal-navy background
-                    "#232B38".toColorInt(), // Elevated slate-navy letter keys
-                    "#2E3C54".toColorInt(), // Muted navy control keys
-                    "#232B38".toColorInt(), // Spacebar
-                    "#EBF0F7".toColorInt(), // Soft off-white key text
-                    "#738298".toColorInt(), // Subtle merged-letter hint text
-                    "#EBF0F7".toColorInt(), // Suggestion & toolbar icon tint
-                    "#9AA8BC".toColorInt(), // Spacebar language label tint
+                    "#3B3F49".toColorInt(), // Clean Samsung One UI Dark Enter/Action key
+                    "#17181C".toColorInt(), // Samsung deep dark background
+                    "#2B2E35".toColorInt(), // Elevated charcoal letter keys
+                    "#3B3F49".toColorInt(), // Functional keys
+                    "#2B2E35".toColorInt(), // Spacebar
+                    "#F3F4F6".toColorInt(), // Crisp white key text
+                    "#8A92A0".toColorInt(), // Subtle merged-letter hint text
+                    "#F3F4F6".toColorInt(), // Suggestion & toolbar icon tint
+                    "#B8C0CC".toColorInt(), // Spacebar language label tint
+                    "#4B7BEC".toColorInt(), // Gesture trail & active highlight blue
+                    keyboardBackground = backgroundImage
+                )
+                THEME_HC_YELLOW -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#FFFFFF".toColorInt(), // White Enter/Action key
+                    "#000000".toColorInt(), // Pitch black background
+                    "#FDE02F".toColorInt(), // Vivid Samsung High-Contrast Yellow keys
+                    "#FFFFFF".toColorInt(), // Pure White functional keys
+                    "#FDE02F".toColorInt(), // Yellow Spacebar
+                    "#000000".toColorInt(), // Pure Black key text
+                    "#451A03".toColorInt(), // Crisp dark hint text on yellow
+                    "#D4D4D8".toColorInt(), // Light gray suggestion/toolbar icons on dark strip
+                    "#000000".toColorInt(), // Black Spacebar text
+                    "#F29913".toColorInt(), // Orange accent
+                    keyboardBackground = backgroundImage
+                )
+                THEME_HC_BLACK_1 -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#000000".toColorInt(), // Outlined black Enter key (yellow stroke drawn by SamsungHighContrastRenderer)
+                    "#000000".toColorInt(), // Pitch black background
+                    "#000000".toColorInt(), // Outlined black letter keys (white stroke)
+                    "#000000".toColorInt(), // Outlined black functional keys (yellow stroke)
+                    "#000000".toColorInt(), // Outlined black Spacebar
+                    "#FFFFFF".toColorInt(), // Pure White letter text
+                    "#D4D4D8".toColorInt(), // Crisp light hint text
+                    "#E4E4E7".toColorInt(), // Toolbar & suggestion text
+                    "#FFFFFF".toColorInt(), // White Spacebar text
+                    "#FACC15".toColorInt(), // Vivid Yellow accent
+                    keyboardBackground = backgroundImage
+                )
+                THEME_HC_BLACK_2 -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#0A0A0A".toColorInt(), // Solid black Enter key with white icon
+                    "#EAECEF".toColorInt(), // Samsung High-Contrast light silver background
+                    "#0A0A0A".toColorInt(), // Solid deep black letter keys
+                    "#0A0A0A".toColorInt(), // Solid deep black functional keys
+                    "#0A0A0A".toColorInt(), // Solid deep black Spacebar
+                    "#FDE02F".toColorInt(), // Vivid Yellow key text on black keys
+                    "#FEF08A".toColorInt(), // Soft yellow hint text on black keys
+                    "#374151".toColorInt(), // Dark charcoal toolbar/suggestion icons on silver strip
+                    "#FDE02F".toColorInt(), // Vivid Yellow Spacebar text
+                    "#111827".toColorInt(), // Gesture accent
+                    keyboardBackground = backgroundImage
+                )
+                THEME_HC_BLUE -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#FFFFFF".toColorInt(), // Crisp White Enter key
+                    "#031124".toColorInt(), // Deep midnight navy background
+                    "#0052CC".toColorInt(), // Vivid Samsung High-Contrast Royal Blue keys
+                    "#FFFFFF".toColorInt(), // Pure White functional keys
+                    "#0052CC".toColorInt(), // Royal Blue Spacebar
+                    "#FDE02F".toColorInt(), // Vivid Yellow text on blue keys
+                    "#E0F2FE".toColorInt(), // Ice-white hint text
+                    "#E2E8F0".toColorInt(), // Light toolbar/suggestion icons
+                    "#FDE02F".toColorInt(), // Yellow Spacebar text
+                    "#38BDF8".toColorInt(), // Cyan gesture accent
                     keyboardBackground = backgroundImage
                 )
                 THEME_HOLO_WHITE -> DefaultColors(
