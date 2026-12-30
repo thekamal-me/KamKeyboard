@@ -320,7 +320,7 @@ sealed interface KeyData : AbstractKeyData {
             if (type == KeyType.NUMERIC) {
                 when (params.mId.element) {
                     KeyboardElement.PHONE -> Key.LABEL_FLAGS_ALIGN_LABEL_OFF_CENTER or Key.LABEL_FLAGS_HAS_HINT_LABEL or Key.LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO
-                    KeyboardElement.PHONE_SYMBOLS -> 0
+                    KeyboardElement.PHONE_SYMBOLS, KeyboardElement.NUMPAD -> 0
                     else -> Key.LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO
                 }
             } else 0
@@ -472,7 +472,7 @@ sealed interface KeyData : AbstractKeyData {
                 listOf(Key.POPUP_KEYS_HAS_LABELS).plus(params.mLocaleKeyboardInfos.tlds.drop(1))
             )
 
-            KeyLabel.ZWNJ -> SimplePopups(listOf("!icon/zwj_key|\u200D"))
+            KeyLabel.ZWNJ -> SimplePopups(listOf("!noPanelAutoPopupKey!", "!icon/zwj_key|\u200D"))
             // only add currency popups if there are none defined on the key
             KeyLabel.CURRENCY -> if (popup.isEmpty()) SimplePopups(params.mLocaleKeyboardInfos.currencyKey.second) else null
             else -> null

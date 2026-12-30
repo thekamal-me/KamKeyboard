@@ -62,9 +62,13 @@ fun LanguageScreen(
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
     val enabledSubtypes = SubtypeSettings.getEnabledSubtypes()
     var showUiLangDialog by remember { mutableStateOf(false) }
-    val currentUiLangCode = remember { com.kam.keyboard.ext.locale.KamLocaleManager.getSavedUiLanguageCode(ctx) }
-    val currentUiLangLabel = com.kam.keyboard.ext.locale.KamLocaleManager.SUPPORTED_UI_OPTIONS
-        .firstOrNull { it.code == currentUiLangCode }?.nativeLabel ?: currentUiLangCode
+    var currentUiLangCode by remember { mutableStateOf(com.kam.keyboard.ext.locale.KamLocaleManager.getSavedUiLanguageCode(ctx)) }
+    val currentUiLangLabel = if (currentUiLangCode == com.kam.keyboard.ext.locale.KamLocaleManager.UI_LANG_SYSTEM) {
+        stringResource(R.string.kam_ui_language_system)
+    } else {
+        com.kam.keyboard.ext.locale.KamLocaleManager.SUPPORTED_UI_OPTIONS
+            .firstOrNull { it.code == currentUiLangCode }?.nativeLabel ?: currentUiLangCode
+    }
 
     SearchScreen(
         onClickBack = onClickBack,
@@ -82,12 +86,45 @@ fun LanguageScreen(
             }
         },
         filteredItems = { term ->
-            sortedSubtypes.filter { subtype ->
+            val matching = sortedSubtypes.filter { subtype ->
                 subtype.displayName().replace("(", "")
                     .splitOnWhitespace().any { it.startsWith(term, true) }
             }
+            listOf<Any?>(null) + matching
         },
-        itemContent = { SubtypeRow(it, it in enabledSubtypes) }
+        itemContent = { entry ->
+            if (entry == null) {
+                Surface(
+                    tonalElevation = 3.dp,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .clickable { showUiLangDialog = true }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.kam_ui_language_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = currentUiLangLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (entry is InputMethodSubtype) {
+                SubtypeRow(entry, entry in enabledSubtypes)
+            }
+        }
     )
     if (showUiLangDialog) {
         helium314.keyboard.settings.dialogs.ListPickerDialog(
@@ -98,8 +135,28 @@ fun LanguageScreen(
             getItemName = { if (it.code == com.kam.keyboard.ext.locale.KamLocaleManager.UI_LANG_SYSTEM) ctx.getString(R.string.kam_ui_language_system) else it.nativeLabel },
             onItemSelected = { picked ->
                 com.kam.keyboard.ext.locale.KamLocaleManager.setSavedUiLanguageCode(ctx, picked.code)
+                currentUiLangCode = picked.code
                 showUiLangDialog = false
-                ctx.getActivity()?.recreate()
+                val act = ctx.getActivity()
+                if (act != null) {
+                    // Wait one frame for Dialog popup window to detach cleanly before restarting Activity
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        runCatching {
+                            if (!act.isDestroyed) {
+                                val restartIntent = android.content.Intent(act, act::class.java).apply {
+                                    putExtra(SettingsActivity.EXTRA_START_DESTINATION, SettingsDestination.Languages)
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                }
+                                act.finish()
+                                @Suppress("DEPRECATION")
+                                act.overridePendingTransition(0, 0)
+                                act.startActivity(restartIntent)
+                                @Suppress("DEPRECATION")
+                                act.overridePendingTransition(0, 0)
+                            }
+                        }
+                    }, 90L)
+                }
             }
         )
     }

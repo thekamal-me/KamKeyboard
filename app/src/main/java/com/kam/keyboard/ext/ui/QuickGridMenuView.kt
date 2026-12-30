@@ -240,87 +240,30 @@ class QuickGridMenuView(
     }
 
     /**
-     * Samsung-style Theme & Modern High Contrast Swatch Picker:
-     * [Samsung Light, Samsung Dark, Yellow, Black 1, Black 2, Blue]
+     * 2-Column Visual Mini-Keyboard Theme Gallery + Separated High Contrast Switch:
+     * Turning High Contrast ON dims & disables Standard themes; turning High Contrast OFF
+     * automatically restores the user's selected Standard theme.
      */
     private fun enterSamsungThemePickerMode() {
         removeAllViews()
         subPanel = null
         updateContainerFrame(translucentResizeMode = false)
 
-        data class SwatchSpec(
-            val id: String,
-            val title: String,
-            val outerBg: Int,
-            val innerKeyBg: Int,
-            val innerBorder: Int?,
-            val sampleTextColor: Int
-        )
-
-        val presets = listOf(
-            SwatchSpec(
-                KeyboardTheme.THEME_LIGHT,
-                "Light",
-                Color.parseColor("#ECEEF2"),
-                Color.WHITE,
-                Color.parseColor("#D4D8E0"),
-                Color.parseColor("#1C1E22")
-            ),
-            SwatchSpec(
-                KeyboardTheme.THEME_DARK,
-                "Dark",
-                Color.parseColor("#17181C"),
-                Color.parseColor("#2B2E35"),
-                Color.parseColor("#3B3F49"),
-                Color.parseColor("#F3F4F6")
-            ),
-            SwatchSpec(
-                KeyboardTheme.THEME_HC_YELLOW,
-                "Yellow",
-                Color.BLACK,
-                Color.parseColor("#FDE02F"),
-                null,
-                Color.BLACK
-            ),
-            SwatchSpec(
-                KeyboardTheme.THEME_HC_BLACK_1,
-                "Black 1",
-                Color.BLACK,
-                Color.BLACK,
-                Color.WHITE,
-                Color.WHITE
-            ),
-            SwatchSpec(
-                KeyboardTheme.THEME_HC_BLACK_2,
-                "Black 2",
-                Color.parseColor("#EAECEF"),
-                Color.parseColor("#0A0A0A"),
-                null,
-                Color.parseColor("#FDE02F")
-            ),
-            SwatchSpec(
-                KeyboardTheme.THEME_HC_BLUE,
-                "Blue",
-                Color.parseColor("#031124"),
-                Color.parseColor("#0052CC"),
-                null,
-                Color.parseColor("#FDE02F")
-            )
-        )
-
-        val curTheme = com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.activeThemeName(context)
+        val hcOn = com.kam.keyboard.ext.theme.KamThemeManager.isHighContrastEnabled(context)
+        val selNormal = com.kam.keyboard.ext.theme.KamThemeManager.getSelectedNormalTheme(context)
+        val selHc = com.kam.keyboard.ext.theme.KamThemeManager.getSelectedHighContrastTheme(context)
 
         val headerRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+                bottomMargin = dp(6)
             }
         }
         val backBtn = TextView(context).apply {
-            text = "← منو"
+            text = "← " + context.getString(R.string.quick_menu)
             setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
                 setColor(cardColor)
@@ -329,16 +272,17 @@ class QuickGridMenuView(
             setOnClickListener { showMainGrid() }
         }
         val titleTv = TextView(context).apply {
-            text = "تم‌ها و High Contrast سامسونگ"
+            text = context.getString(R.string.kam_menu_themes)
             gravity = Gravity.CENTER
             setTextColor(textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
         val moreBtn = TextView(context).apply {
-            text = "بیشتر ⚙"
+            text = "⚙"
             setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
                 setColor(cardColor)
@@ -354,70 +298,165 @@ class QuickGridMenuView(
         headerRow.addView(moreBtn)
         addView(headerRow)
 
-        val swatchGrid = GridLayout(context).apply {
-            columnCount = 3
-            rowCount = 2
+        val scroll = android.widget.ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         }
-
-        presets.forEachIndexed { idx, spec ->
-            val selected = curTheme == spec.id
-            val tile = LinearLayout(context).apply {
-                orientation = VERTICAL
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    setColor(spec.outerBg)
-                    setStroke(dp(if (selected) 3 else 1), if (selected) Color.parseColor("#3B82F6") else cardColor)
-                }
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                setOnClickListener {
-                    applySelectedTheme(spec.id)
-                    onDismiss()
-                }
-            }
-
-            val miniKey = TextView(context).apply {
-                text = "ا A"
-                gravity = Gravity.CENTER
-                setTextColor(spec.sampleTextColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = KamTypography.resolve("ا", Typeface.DEFAULT)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(6).toFloat()
-                    setColor(spec.innerKeyBg)
-                    spec.innerBorder?.let { setStroke(dp(1), it) }
-                }
-                setPadding(dp(12), dp(4), dp(12), dp(4))
-            }
-
-            val nameLabel = TextView(context).apply {
-                text = spec.title
-                val darkOuter = Color.red(spec.outerBg) + Color.green(spec.outerBg) + Color.blue(spec.outerBg) < 380
-                setTextColor(if (darkOuter) Color.WHITE else Color.parseColor("#1E293B"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                gravity = Gravity.CENTER
-                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(4)
-                }
-            }
-
-            tile.addView(miniKey)
-            tile.addView(nameLabel)
-
-            val gl = GridLayout.LayoutParams(
-                GridLayout.spec(idx / 3, 1f),
-                GridLayout.spec(idx % 3, 1f)
-            ).apply {
-                width = 0
-                height = 0
-                val m = dp(4)
-                setMargins(m, m, m, m)
-            }
-            swatchGrid.addView(tile, gl)
+        val contentCol = LinearLayout(context).apply {
+            orientation = VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
 
-        addView(swatchGrid)
+        fun buildTwoColumnCards(
+            specs: List<com.kam.keyboard.ext.theme.KamThemeManager.ThemeCardSpec>,
+            selectedId: String,
+            enabled: Boolean,
+            onPick: (String) -> Unit
+        ): LinearLayout {
+            val container = LinearLayout(context).apply {
+                orientation = VERTICAL
+                alpha = if (enabled) 1f else 0.40f
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            }
+            specs.chunked(2).forEach { pair ->
+                val row = LinearLayout(context).apply {
+                    orientation = HORIZONTAL
+                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    }
+                }
+                pair.forEachIndexed { cIdx, spec ->
+                    val isSel = spec.id == selectedId
+                    val cell = LinearLayout(context).apply {
+                        orientation = VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (cIdx == 0) rightMargin = dp(4) else leftMargin = dp(4)
+                        }
+                        if (enabled) {
+                            setOnClickListener { onPick(spec.id) }
+                        }
+                    }
+                    val thumb = com.kam.keyboard.ext.theme.KamThemeManager.MiniKeyboardThumbnailView(
+                        context, spec, isSel
+                    ).apply {
+                        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(66))
+                    }
+                    val nameLabel = TextView(context).apply {
+                        val str = context.getString(spec.titleRes)
+                        text = if (isSel) "✓ $str" else str
+                        setTextColor(if (isSel) Color.parseColor("#3B82F6") else textColor)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        typeface = KamTypography.resolve(str, if (isSel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = dp(3)
+                        }
+                    }
+                    cell.addView(thumb)
+                    cell.addView(nameLabel)
+                    row.addView(cell)
+                }
+                if (pair.size == 1) {
+                    row.addView(View(context).apply {
+                        layoutParams = LayoutParams(0, 1, 1f).apply { leftMargin = dp(4) }
+                    })
+                }
+                container.addView(row)
+            }
+            return container
+        }
+
+        // High Contrast quick switch bar at top so user can toggle HC / Standard with 1 tap
+        val hcToggleBar = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(cardColor)
+                setStroke(dp(1), if (hcOn) Color.parseColor("#3B82F6") else Color.TRANSPARENT)
+            }
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+            setOnClickListener {
+                com.kam.keyboard.ext.theme.KamThemeManager.setHighContrastEnabled(context, !hcOn)
+                onDismiss()
+            }
+        }
+        val hcTitleTv = TextView(context).apply {
+            text = context.getString(R.string.kam_hc_section_title)
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val hcBadgeTv = TextView(context).apply {
+            text = if (hcOn) "ON" else "OFF"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                cornerRadius = dp(99).toFloat()
+                setColor(if (hcOn) Color.parseColor("#3B82F6") else Color.parseColor("#64748B"))
+            }
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }
+        hcToggleBar.addView(hcTitleTv)
+        hcToggleBar.addView(hcBadgeTv)
+        contentCol.addView(hcToggleBar)
+
+        // Section 1: Standard Themes (2 columns)
+        val stdHeader = TextView(context).apply {
+            text = context.getString(R.string.kam_themes_standard_title)
+            setTextColor(textColor)
+            alpha = if (!hcOn) 0.9f else 0.45f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(5)
+            }
+        }
+        contentCol.addView(stdHeader)
+        contentCol.addView(
+            buildTwoColumnCards(
+                specs = com.kam.keyboard.ext.theme.KamThemeManager.getStandardThemes(),
+                selectedId = selNormal,
+                enabled = !hcOn
+            ) { id ->
+                com.kam.keyboard.ext.theme.KamThemeManager.selectNormalTheme(context, id)
+                onDismiss()
+            }
+        )
+
+        // Section 2: High Contrast Themes (2 columns)
+        val hcHeader = TextView(context).apply {
+            text = context.getString(R.string.kam_hc_section_title)
+            setTextColor(textColor)
+            alpha = if (hcOn) 0.95f else 0.45f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(5)
+            }
+        }
+        contentCol.addView(hcHeader)
+        contentCol.addView(
+            buildTwoColumnCards(
+                specs = com.kam.keyboard.ext.theme.KamThemeManager.getHighContrastThemes(),
+                selectedId = selHc,
+                enabled = hcOn
+            ) { id ->
+                com.kam.keyboard.ext.theme.KamThemeManager.selectHighContrastTheme(context, id)
+                onDismiss()
+            }
+        )
+
+        scroll.addView(contentCol)
+        addView(scroll)
     }
 
     /**

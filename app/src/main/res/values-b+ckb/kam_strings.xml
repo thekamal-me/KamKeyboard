@@ -20,4 +20,43 @@
     <string name="ai_assistant">زیرەکی دەستکرد</string>
     <string name="quick_menu">مێنوو</string>
     <string name="kam_update_check_btn">Check for Update</string>
+    <string name="kam_update_title">نوێکردنەوەی بەرنامە</string>
+    <string name="kam_update_desc">پشکنینی سێرڤەری ناوخۆیی لاپتۆپ و پاشان GitHub</string>
+
+    <string name="language_and_layouts_title">زمان و شێوازەکان</string>
+    <string name="settings_screen_preferences">هەڵبژاردنەکان</string>
+    <string name="settings_screen_appearance">ڕواڵەت و ڕووکار</string>
+    <string name="settings_screen_toolbar">توولبار</string>
+    <string name="settings_screen_gesture">نووسین بە خزاندن</string>
+    <string name="settings_screen_correction">چاککردنەوەی دەق</string>
+    <string name="settings_screen_secondary_layouts">شێوازە لاوەکییەکان</string>
+    <string name="dictionary_settings_category">فەرهەنگەکان</string>
+    <string name="settings_screen_advanced">پێشکەوتوو</string>
+    <string name="settings_screen_about">دەربارە</string>
+    <string name="kam_sync_settings_title">هاوکاتکردنی KamSync و Webhook</string>
+    <string name="kam_ai_settings_title">دەستکاریکەری زیرەکی دەستکرد (BYOK)</string>
+
+    <string name="kam_themes_standard_title">ڕووکارە ئاساییەکانی تەختەکلیل</string>
+    <string name="kam_themes_standard_active">چالاک</string>
+    <string name="kam_themes_standard_disabled_by_hc">ناچالاکە لە کاتی چالاکبوونی کۆنتراستی بەرز</string>
+    <string name="kam_hc_section_title">تەختەکلیلی کۆنتراستی بەرز</string>
+    <string name="kam_hc_section_desc">بە کوژاندنەوەی، دۆخی ئاسایی هەڵبژێردراو خۆکارانە چالاک دەبێتەوە</string>
+
+    <string name="theme_name_light">ڕووناکی سامسۆنگ</string>
+    <string name="theme_name_dark">تاریکی سامسۆنگ</string>
+    <string name="theme_name_midnight_gold">شینی زێڕین</string>
+    <string name="theme_name_obsidian_amber">ڕەشی کەهرەبایی</string>
+    <string name="theme_name_amoled_pill">ڕەشی کەپسوولی</string>
+    <string name="theme_name_dynamic">Material You</string>
+    <string name="theme_name_ocean">ئۆقیانووس</string>
+    <string name="theme_name_blue_gray">شینی سەهۆڵی</string>
+    <string name="theme_name_forest">دارستان</string>
+    <string name="theme_name_violette">مۆری مۆدێرن</string>
+
+    <string name="theme_name_hc_yellow">زەردی پڕکۆنتراست</string>
+    <string name="theme_name_hc_crisp_white">سپی دیار</string>
+    <string name="theme_name_hc_white_outline">ڕەشی هێڵ‌سپی</string>
+    <string name="theme_name_hc_black_1">ڕەش و زێڕین</string>
+    <string name="theme_name_hc_black_2">زیوی و ڕەش</string>
+    <string name="theme_name_hc_blue">شینی پڕکۆنتراست</string>
 </resources>

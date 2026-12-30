@@ -65,13 +65,23 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_PINK = "pink"
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
+        const val THEME_MIDNIGHT_GOLD = "midnight_gold"
+        const val THEME_OBSIDIAN_AMBER = "obsidian_amber"
+        const val THEME_AMOLED_PILL = "amoled_pill"
         const val THEME_HC_YELLOW = "hc_yellow"
+        const val THEME_HC_CRISP_WHITE = "hc_crisp_white"
+        const val THEME_HC_WHITE_OUTLINE = "hc_white_outline"
         const val THEME_HC_BLACK_1 = "hc_black_1"
         const val THEME_HC_BLACK_2 = "hc_black_2"
         const val THEME_HC_BLUE = "hc_blue"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
             if (!isNight) THEME_LIGHT else null, THEME_DARK,
+            THEME_MIDNIGHT_GOLD,
+            THEME_OBSIDIAN_AMBER,
+            THEME_AMOLED_PILL,
             THEME_HC_YELLOW,
+            THEME_HC_CRISP_WHITE,
+            THEME_HC_WHITE_OUTLINE,
             THEME_HC_BLACK_1,
             THEME_HC_BLACK_2,
             THEME_HC_BLUE,
@@ -188,6 +198,81 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     "#F3F4F6".toColorInt(), // Suggestion & toolbar icon tint
                     "#B8C0CC".toColorInt(), // Spacebar language label tint
                     "#4B7BEC".toColorInt(), // Gesture trail & active highlight blue
+                    keyboardBackground = backgroundImage
+                )
+                THEME_MIDNIGHT_GOLD -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#FCB000".toColorInt(), // Golden-Amber Enter/Action key
+                    "#192130".toColorInt(), // Deep midnight slate-navy background
+                    "#2B3548".toColorInt(), // Slate-blue letter & number keys
+                    "#FCB000".toColorInt(), // Golden-Amber functional keys
+                    "#2B3548".toColorInt(), // Slate-blue Spacebar
+                    "#FFFFFF".toColorInt(), // Crisp white key text
+                    "#98A6BD".toColorInt(), // Soft blue-gray hint text
+                    "#E2E8F0".toColorInt(), // Suggestion & toolbar icon tint
+                    "#FFFFFF".toColorInt(), // Spacebar label
+                    "#FCB000".toColorInt(), // Golden gesture trail
+                    keyboardBackground = backgroundImage
+                )
+                THEME_OBSIDIAN_AMBER -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#EB981A".toColorInt(), // Warm Amber-Orange Enter/Action key
+                    "#1F1D1B".toColorInt(), // Warm dark charcoal background
+                    "#000000".toColorInt(), // Pure pitch-black letter keys
+                    "#43403C".toColorInt(), // Warm stone-gray functional keys
+                    "#000000".toColorInt(), // Pure pitch-black Spacebar
+                    "#FFFFFF".toColorInt(), // Crisp white key text
+                    "#9E9E9E".toColorInt(), // Subtle hint text
+                    "#E5E5E5".toColorInt(), // Toolbar & suggestion tint
+                    "#FFFFFF".toColorInt(), // Spacebar label
+                    "#EB981A".toColorInt(), // Amber gesture trail
+                    keyboardBackground = backgroundImage
+                )
+                THEME_AMOLED_PILL -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#050505".toColorInt(), // Pill-outlined black Enter key
+                    "#000000".toColorInt(), // Pure AMOLED black background
+                    "#050505".toColorInt(), // Pill-outlined black letter keys
+                    "#050505".toColorInt(), // Pill-outlined black functional keys
+                    "#050505".toColorInt(), // Pill-outlined black Spacebar
+                    "#FFFFFF".toColorInt(), // Crisp white key text
+                    "#8E9299".toColorInt(), // Subtle silver hint text
+                    "#E5E7EB".toColorInt(), // Toolbar & suggestion tint
+                    "#E5E7EB".toColorInt(), // Spacebar label
+                    "#9CA3AF".toColorInt(), // Silver gesture trail
+                    keyboardBackground = backgroundImage
+                )
+                THEME_HC_CRISP_WHITE -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#A3A3A3".toColorInt(), // Cool medium-gray Enter key with dark 3D shadow
+                    "#CFCFCF".toColorInt(), // Classic silver-gray background
+                    "#FFFFFF".toColorInt(), // Pure crisp white letter & number keys
+                    "#A3A3A3".toColorInt(), // Medium-gray functional keys
+                    "#FFFFFF".toColorInt(), // Pure white Spacebar
+                    "#000000".toColorInt(), // Bold pure black key text
+                    "#333333".toColorInt(), // Dark readable hint text
+                    "#141414".toColorInt(), // Crisp black toolbar/suggestion icons
+                    "#4A4A4A".toColorInt(), // Spacebar text
+                    "#1F2937".toColorInt(), // Dark gesture trail
+                    keyboardBackground = backgroundImage
+                )
+                THEME_HC_WHITE_OUTLINE -> DefaultColors(
+                    themeStyle,
+                    true,
+                    "#000000".toColorInt(), // White-outlined black Enter key
+                    "#000000".toColorInt(), // Pure black background
+                    "#000000".toColorInt(), // White-outlined black letter keys
+                    "#000000".toColorInt(), // White-outlined black functional keys
+                    "#000000".toColorInt(), // White-outlined black Spacebar
+                    "#FFFFFF".toColorInt(), // Bold pure white key text
+                    "#D4D4D8".toColorInt(), // Crisp light hint text
+                    "#FFFFFF".toColorInt(), // White toolbar & suggestion text
+                    "#FFFFFF".toColorInt(), // White Spacebar text
+                    "#B39DDB".toColorInt(), // Soft lavender accent
                     keyboardBackground = backgroundImage
                 )
                 THEME_HC_YELLOW -> DefaultColors(

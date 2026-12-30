@@ -25,4 +25,23 @@
     <string name="kam_clip_save_vault">Kalıcı Notlara Kaydet (Vault)</string>
     <string name="kam_clip_delete">Sil</string>
     <string name="kam_update_check_btn">Check for Update</string>
+    <string name="kam_update_title">Yazılım Güncelleme</string>
+    <string name="kam_update_desc">Önce yerel bilgisayar sunucusunu (2 sn), ardından GitHub sürümlerini kontrol eder</string>
+
+    <string name="kam_themes_standard_title">Standart Klavye Temaları</string>
+    <string name="kam_themes_standard_active">Aktif</string>
+    <string name="kam_themes_standard_disabled_by_hc">Yüksek Kontrast açıkken devre dışı</string>
+    <string name="kam_hc_section_title">Yüksek Kontrastlı Klavye</string>
+    <string name="kam_hc_section_desc">Açıldığında standart temalar devre dışı kalır; kapatıldığında seçili standart tema otomatik döner</string>
+
+    <string name="theme_name_midnight_gold">Gece Altını</string>
+    <string name="theme_name_obsidian_amber">Obsidyen Kehribar</string>
+    <string name="theme_name_amoled_pill">AMOLED Kapsül</string>
+
+    <string name="theme_name_hc_yellow">Yüksek Kontrast Sarı</string>
+    <string name="theme_name_hc_crisp_white">Keskin Beyaz</string>
+    <string name="theme_name_hc_white_outline">Beyaz Çizgili Siyah</string>
+    <string name="theme_name_hc_black_1">Altın Çizgili Siyah</string>
+    <string name="theme_name_hc_black_2">Gümüş ve Siyah</string>
+    <string name="theme_name_hc_blue">Gökyüzü Mavisi</string>
 </resources>

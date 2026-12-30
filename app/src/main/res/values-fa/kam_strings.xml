@@ -61,4 +61,21 @@
     <string name="kam_update_check_btn">Check for Update</string>
     <string name="kam_update_title">بروزرسانی برنامه</string>
     <string name="kam_update_desc">بررسی سرور محلی لپ‌تاپ (۲ ثانیه) و سپس GitHub Releases</string>
+
+    <string name="kam_themes_standard_title">پوسته‌های معمولی کیبورد</string>
+    <string name="kam_themes_standard_active">فعال</string>
+    <string name="kam_themes_standard_disabled_by_hc">غیرفعال در زمان روشن بودن کنتراست بالا</string>
+    <string name="kam_hc_section_title">کیبورد با کنتراست بالا (High Contrast)</string>
+    <string name="kam_hc_section_desc">با روشن شدن، حالت معمولی غیرفعال می‌شود و با خاموش شدن، پوسته معمولی انتخابی خودکار برمی‌گردد</string>
+
+    <string name="theme_name_midnight_gold">سرمه‌ای طلایی</string>
+    <string name="theme_name_obsidian_amber">مشکی کهربایی</string>
+    <string name="theme_name_amoled_pill">مشکی کپسولی</string>
+
+    <string name="theme_name_hc_yellow">زرد پرکنتراست</string>
+    <string name="theme_name_hc_crisp_white">سفید برجسته</string>
+    <string name="theme_name_hc_white_outline">مشکی خط‌سفید</string>
+    <string name="theme_name_hc_black_1">مشکی خط‌زرد</string>
+    <string name="theme_name_hc_black_2">نقره‌ای مشکی</string>
+    <string name="theme_name_hc_blue">آبی پرکنتراست</string>
 </resources>

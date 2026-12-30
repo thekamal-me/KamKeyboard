@@ -29,6 +29,11 @@ object KamBootstrapper {
         if (initialized) return
         initialized = true
 
+        runCatching {
+            com.kam.keyboard.ext.locale.KamLocaleManager.applyLocaleToResources(appContext)
+            com.kam.keyboard.ext.theme.KamThemeManager.ensureInitialized(appContext)
+        }
+
         // One-time migration so upgraded devices immediately show word predictions in Gemini, Compose & Web inputs
         runCatching {
             val prefs = appContext.prefs()

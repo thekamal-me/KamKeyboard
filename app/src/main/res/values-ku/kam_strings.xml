@@ -20,4 +20,43 @@
     <string name="ai_assistant">AI</string>
     <string name="quick_menu">Menû</string>
     <string name="kam_update_check_btn">Check for Update</string>
+    <string name="kam_update_title">Nûvekirina Bernameyê</string>
+    <string name="kam_update_desc">Pêşî servera herêmî û paşê GitHub kontrol dike</string>
+
+    <string name="language_and_layouts_title">Ziman û Rêz</string>
+    <string name="settings_screen_preferences">Vebijêrk</string>
+    <string name="settings_screen_appearance">Xuyang û Dirb</string>
+    <string name="settings_screen_toolbar">Darika Amûran</string>
+    <string name="settings_screen_gesture">Nivîsandina bi Şemitandinê</string>
+    <string name="settings_screen_correction">Rastkirina Nivîsê</string>
+    <string name="settings_screen_secondary_layouts">Rêzên Duyemîn</string>
+    <string name="dictionary_settings_category">Ferheng</string>
+    <string name="settings_screen_advanced">Pêşketî</string>
+    <string name="settings_screen_about">Derbar</string>
+    <string name="kam_sync_settings_title">Hevdemkirina KamSync û Webhook</string>
+    <string name="kam_ai_settings_title">Edîtorê AI (BYOK)</string>
+
+    <string name="kam_themes_standard_title">Dirbên Asayî yên Klavyeyê</string>
+    <string name="kam_themes_standard_active">Çalak</string>
+    <string name="kam_themes_standard_disabled_by_hc">Dema Kontrasta Bilind vekirî be neçalak e</string>
+    <string name="kam_hc_section_title">Klavyeya Kontrasta Bilind</string>
+    <string name="kam_hc_section_desc">Dema bê girtin dirba asayî bixweber çalak dibe</string>
+
+    <string name="theme_name_light">Samsung Ronî</string>
+    <string name="theme_name_dark">Samsung Tarî</string>
+    <string name="theme_name_midnight_gold">Şev û Zêr</string>
+    <string name="theme_name_obsidian_amber">Reş û Kehrîbar</string>
+    <string name="theme_name_amoled_pill">AMOLED Kapsul</string>
+    <string name="theme_name_dynamic">Material You</string>
+    <string name="theme_name_ocean">Okyanûs</string>
+    <string name="theme_name_blue_gray">Şîna Cemedî</string>
+    <string name="theme_name_forest">Daristan</string>
+    <string name="theme_name_violette">Binefşî</string>
+
+    <string name="theme_name_hc_yellow">Zer</string>
+    <string name="theme_name_hc_crisp_white">Spîya Zelal</string>
+    <string name="theme_name_hc_white_outline">Xêza Spî</string>
+    <string name="theme_name_hc_black_1">Reş û Zêr</string>
+    <string name="theme_name_hc_black_2">Zîv û Reş</string>
+    <string name="theme_name_hc_blue">Şîn</string>
 </resources>

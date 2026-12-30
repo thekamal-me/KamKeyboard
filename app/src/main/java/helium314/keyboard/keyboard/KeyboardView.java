@@ -334,12 +334,23 @@ public class KeyboardView extends View {
         canvas.translate(keyDrawX, keyDrawY);
 
         final KeyVisualAttributes attr = key.getVisualAttributes();
+        final Keyboard kb = getKeyboard();
+        float layoutRowNorm = 1.0f;
+        if (kb != null && !(this instanceof PopupKeysKeyboardView)) {
+            final KeyboardElement el = kb.mId.getElement();
+            if (el == KeyboardElement.SYMBOLS
+                    || el == KeyboardElement.SYMBOLS_SHIFTED
+                    || el == KeyboardElement.NUMPAD) {
+                // Normalize 4-row symbol/numpad key height to 5-row alphabet reference height
+                layoutRowNorm = 0.78f;
+            }
+        }
         // don't use the raw key height, linear font scaling with height is too extreme
-        final KeyDrawParams params = mKeyDrawParams.mayCloneAndUpdateParams((int) (key.getHeight() * mKeyScaleForText), attr);
+        final KeyDrawParams params = mKeyDrawParams.mayCloneAndUpdateParams(
+                (int) (key.getHeight() * mKeyScaleForText * layoutRowNorm), attr);
         params.mAnimAlpha = Constants.Color.ALPHA_OPAQUE;
 
         if (!key.isSpacer()) {
-            final Keyboard kb = getKeyboard();
             if (!(this instanceof PopupKeysKeyboardView)
                     && com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.drawKeyBackgroundIfHighContrast(
                             getContext(), canvas, key, kb)) {
@@ -402,7 +413,39 @@ public class KeyboardView extends View {
         final String label = key.getLabel();
         if (label != null) {
             paint.setTypeface(KeyboardTypeface.resolve(label, key.selectTypeface(params)));
-            paint.setTextSize(key.selectTextSize(params) * mFontSizeMultiplier);
+            float computedTextSize = key.selectTextSize(params) * mFontSizeMultiplier;
+            if (keyboard != null && !(this instanceof PopupKeysKeyboardView) && !(this instanceof EmojiPageKeyboardView)) {
+                final KeyboardElement el = keyboard.mId.getElement();
+                final int cpCount = helium314.keyboard.latin.common.StringUtils.codePointCount(label);
+                final char firstCh = label.charAt(0);
+                final boolean isSingleDigit = label.length() == 1
+                        && ((firstCh >= '0' && firstCh <= '9')
+                        || (firstCh >= '\u06F0' && firstCh <= '\u06F9')
+                        || (firstCh >= '\u0660' && firstCh <= '\u0669'));
+                if (el.isAlphabet() && isSingleDigit && key.getY() <= keyboard.mTopPadding + key.getHeight() / 2) {
+                    // Compact, balanced top number-row digits (Samsung / Gboard proportion)
+                    computedTextSize *= 0.80f;
+                } else if (el == KeyboardElement.NUMPAD) {
+                    if (isSingleDigit) {
+                        computedTextSize *= 1.04f;
+                    } else if (cpCount == 1) {
+                        computedTextSize *= 0.84f;
+                    }
+                } else if ((el == KeyboardElement.SYMBOLS || el == KeyboardElement.SYMBOLS_SHIFTED) && cpCount == 1) {
+                    computedTextSize *= 0.86f;
+                }
+                if (cpCount > 1) {
+                    final float maxFunctionalSp = 13.5f * getResources().getDisplayMetrics().scaledDensity * mFontSizeMultiplier;
+                    if (computedTextSize > maxFunctionalSp) {
+                        computedTextSize = maxFunctionalSp;
+                    }
+                }
+            }
+            paint.setTextSize(computedTextSize);
+            final boolean useBoldHc = !(this instanceof PopupKeysKeyboardView)
+                    && !(this instanceof EmojiPageKeyboardView)
+                    && com.kam.keyboard.ext.theme.SamsungHighContrastRenderer.needsBoldKeyLabels(getContext());
+            paint.setFakeBoldText(useBoldHc);
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
 
@@ -463,14 +506,15 @@ public class KeyboardView extends View {
             }
             blendAlpha(paint, params.mAnimAlpha);
             canvas.drawText(label, 0, label.length(), labelX, labelBaseline, paint);
-            // Turn off drop shadow and reset x-scale.
+            // Turn off drop shadow, fake-bold, and reset x-scale.
+            paint.setFakeBoldText(false);
             paint.clearShadowLayer();
             paint.setTextScaleX(1.0f);
         }
 
         // Draw hint label.
         String hintLabel = key.getHintLabel();
-        Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null) ? null
+        Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null || key.getCode() == 0x200C) ? null
                         : key.getHintIcon(keyboard.mIconsSet, params.mAnimAlpha);
         if (hintLabel != null && mShowsHints) {
             paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
@@ -548,10 +592,11 @@ public class KeyboardView extends View {
 
         // Draw key icon.
         if (label == null && icon != null) {
+            final float zwnjScale = (key.getCode() == 0x200C) ? 0.70f : 1.0f;
             int iconWidth = key.getCode() == Constants.CODE_SPACE && icon instanceof NinePatchDrawable
                 ? (int) (keyWidth * mSpacebarIconWidthRatio * mIconScaleFactor)
-                : (int) (Math.min(icon.getIntrinsicWidth(), keyWidth) * mIconScaleFactor);
-            int iconHeight = (int) (icon.getIntrinsicHeight() * mIconScaleFactor);
+                : (int) (Math.min(icon.getIntrinsicWidth(), keyWidth) * mIconScaleFactor * zwnjScale);
+            int iconHeight = (int) (icon.getIntrinsicHeight() * mIconScaleFactor * zwnjScale);
             int iconY = key.isAlignIconToBottom()
                 ? keyHeight - iconHeight
                 : (keyHeight - iconHeight) / 2; // Align vertically center.

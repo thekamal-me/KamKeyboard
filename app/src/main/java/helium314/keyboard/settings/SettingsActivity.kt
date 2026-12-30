@@ -76,11 +76,27 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
         super.attachBaseContext(com.kam.keyboard.ext.locale.KamLocaleManager.wrapContext(newBase))
     }
 
+    override fun applyOverrideConfiguration(overrideConfiguration: android.content.res.Configuration?) {
+        if (overrideConfiguration != null) {
+            runCatching {
+                val targetLocale = com.kam.keyboard.ext.locale.KamLocaleManager.resolveAppUiLocale(this)
+                overrideConfiguration.setLocale(targetLocale)
+                overrideConfiguration.setLayoutDirection(targetLocale)
+            }
+        }
+        super.applyOverrideConfiguration(overrideConfiguration)
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        val activeUiLocale = com.kam.keyboard.ext.locale.KamLocaleManager.applyLocaleToResources(this)
+        com.kam.keyboard.ext.locale.KamLocaleManager.applyLocaleToResources(applicationContext)
         super.onCreate(savedInstanceState)
         val ctx: Context = this
-        val cvDeferred = lifecycleScope.async(Dispatchers.Default) { ComposeView(context = ctx) }
+        // Must create ComposeView and call setContentView on the Main UI thread so Activity recreation/saved state never crashes!
+        val cv = ComposeView(context = ctx)
+        setContentView(cv)
+
         val jobs = mutableListOf(
             lifecycleScope.launch(Dispatchers.Default) { settingsContainer = SettingsContainer(ctx) },
             lifecycleScope.launch(Dispatchers.Default) {
@@ -88,7 +104,6 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
                 val inputAttributes = InputAttributes(EditorInfo(), false, packageName)
                 Settings.getInstance().loadSettings(ctx, resources.configuration.locale(), inputAttributes)
             },
-            lifecycleScope.launch(Dispatchers.Default) { setContentView(cvDeferred.await()) },
             lifecycleScope.launch(Dispatchers.IO) { cleanUnusedMainDicts(ctx) },
             lifecycleScope.launch(Dispatchers.IO) {
                 crashReportFiles.value = findCrashReports(!BuildConfig.DEBUG && !DebugFlags.DEBUG_ENABLED)
@@ -99,66 +114,75 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
             jobs.add(lifecycleScope.launch(Dispatchers.Default) { KeyboardIconsSet.instance.loadIcons(ctx) }) // otherwise we may crash when displaying toolbar keys
 
         val spellchecker = intent?.getBooleanExtra("spellchecker", false) ?: false
-        intent?.getStringExtra(EXTRA_START_DESTINATION)?.takeIf { it.isNotBlank() }?.let { dest ->
-            SettingsDestination.navigateTo(dest)
-        }
+        val initialDestination = intent?.getStringExtra(EXTRA_START_DESTINATION)?.takeIf { it.isNotBlank() }
 
-        val cv = runBlocking { cvDeferred.await() }
         runBlocking { jobs.joinAll() }
+        val composeLayoutDir = if (com.kam.keyboard.ext.locale.KamLocaleManager.isRtlLocale(activeUiLocale)) {
+            androidx.compose.ui.unit.LayoutDirection.Rtl
+        } else {
+            androidx.compose.ui.unit.LayoutDirection.Ltr
+        }
         cv.setContent {
-            Theme {
-                Surface {
-                    val dictUri by dictUriFlow.collectAsState()
-                    val crashReports by crashReportFiles.collectAsState()
-                    val crashFilePicker = filePicker { saveCrashReports(it) }
-                    var showWelcomeWizard by rememberSaveable { mutableStateOf(
-                        !UncachedInputMethodManagerUtils.isThisImeCurrent(this, imm)
-                                || !UncachedInputMethodManagerUtils.isThisImeEnabled(this, imm)
-                    ) }
-                    if (spellchecker)
-                        Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
-                            Column(Modifier.padding(innerPadding)) {
-                                TopAppBar(
-                                    title = { Text(stringResource(R.string.android_spell_checker_settings)) },
-                                    windowInsets = WindowInsets(0),
-                                    navigationIcon = {
-                                        BackButton { this@SettingsActivity.finish() }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides composeLayoutDir
+            ) {
+                Theme {
+                    Surface {
+                        val dictUri by dictUriFlow.collectAsState()
+                        val crashReports by crashReportFiles.collectAsState()
+                        val crashFilePicker = filePicker { saveCrashReports(it) }
+                        var showWelcomeWizard by rememberSaveable { mutableStateOf(
+                            !UncachedInputMethodManagerUtils.isThisImeCurrent(this, imm)
+                                    || !UncachedInputMethodManagerUtils.isThisImeEnabled(this, imm)
+                        ) }
+                        if (spellchecker)
+                            Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
+                                Column(Modifier.padding(innerPadding)) {
+                                    TopAppBar(
+                                        title = { Text(stringResource(R.string.android_spell_checker_settings)) },
+                                        windowInsets = WindowInsets(0),
+                                        navigationIcon = {
+                                            BackButton { this@SettingsActivity.finish() }
+                                        },
+                                    )
+                                    settingsContainer[Settings.PREF_USE_CONTACTS]!!.Preference()
+                                    settingsContainer[Settings.PREF_USE_APPS]!!.Preference()
+                                    settingsContainer[Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE]!!.Preference()
+                                    settingsContainer[Settings.PREF_SPELLCHECK_SUGGEST]!!.Preference()
+                                }
+                            }
+                        else if (showWelcomeWizard) {
+                            WelcomeWizard(close = { showWelcomeWizard = false }, finish = this::finish)
+                        } else {
+                            SettingsNavHost(
+                                onClickBack = { this.finish() },
+                                startDestination = initialDestination
+                            )
+                            if (crashReports.isNotEmpty()) {
+                                val ctx = LocalContext.current
+                                ConfirmationDialog(
+                                    cancelButtonText = "ignore",
+                                    onDismissRequest = { crashReportFiles.value = emptyList() },
+                                    neutralButtonText = "delete",
+                                    onNeutral = { crashReports.forEach { it.delete() }; crashReportFiles.value = emptyList() },
+                                    confirmButtonText = "get",
+                                    onConfirmed = {
+                                        val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/zip")
+                                            .setAction(Intent.ACTION_CREATE_DOCUMENT)
+                                            .putExtra(Intent.EXTRA_TITLE, "crash_reports.zip")
+                                        crashFilePicker.launch(intent)
                                     },
+                                    content = { Text("Crash report files found") },
                                 )
-                                settingsContainer[Settings.PREF_USE_CONTACTS]!!.Preference()
-                                settingsContainer[Settings.PREF_USE_APPS]!!.Preference()
-                                settingsContainer[Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE]!!.Preference()
-                                settingsContainer[Settings.PREF_SPELLCHECK_SUGGEST]!!.Preference()
                             }
                         }
-                    else if (showWelcomeWizard) {
-                        WelcomeWizard(close = { showWelcomeWizard = false }, finish = this::finish)
-                    } else {
-                        SettingsNavHost(onClickBack = { this.finish() })
-                        if (crashReports.isNotEmpty()) {
-                            val ctx = LocalContext.current
-                            ConfirmationDialog(
-                                cancelButtonText = "ignore",
-                                onDismissRequest = { crashReportFiles.value = emptyList() },
-                                neutralButtonText = "delete",
-                                onNeutral = { crashReports.forEach { it.delete() }; crashReportFiles.value = emptyList() },
-                                confirmButtonText = "get",
-                                onConfirmed = {
-                                    val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/zip")
-                                        .setAction(Intent.ACTION_CREATE_DOCUMENT)
-                                        .putExtra(Intent.EXTRA_TITLE, "crash_reports.zip")
-                                    crashFilePicker.launch(intent)
-                                },
-                                content = { Text("Crash report files found") },
+                        if (dictUri != null) {
+                            NewDictionaryDialog(
+                                onDismissRequest = { dictUriFlow.value = null },
+                                cachedFile = cachedDictionaryFile,
+                                mainLocale = null
                             )
                         }
-                    }
-                    if (dictUri != null) {
-                        NewDictionaryDialog(
-                            onDismissRequest = { dictUriFlow.value = null },
-                            cachedFile = cachedDictionaryFile,
-                            mainLocale = null
-                        )
                     }
                 }
             }

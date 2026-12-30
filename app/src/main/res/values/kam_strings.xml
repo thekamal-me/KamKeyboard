@@ -70,4 +70,17 @@
     <string name="kam_update_check_btn">Check for Update</string>
     <string name="kam_update_title">Software Update</string>
     <string name="kam_update_desc">Checks local laptop server first (2s), then GitHub Releases</string>
+
+    <!-- Visual Theme Gallery & Separated High Contrast -->
+    <string name="kam_themes_standard_title">Standard Keyboard Themes</string>
+    <string name="kam_themes_standard_active">Active</string>
+    <string name="kam_themes_standard_disabled_by_hc">Inactive while High Contrast is on</string>
+    <string name="kam_hc_section_title">High Contrast Keyboard</string>
+    <string name="kam_hc_section_desc">Turn on high-visibility colors; turning off restores your selected standard theme</string>
+
+    <string name="theme_name_midnight_gold">Midnight Gold</string>
+    <string name="theme_name_obsidian_amber">Obsidian Amber</string>
+    <string name="theme_name_amoled_pill">AMOLED Pill</string>
+    <string name="theme_name_hc_crisp_white">Crisp White</string>
+    <string name="theme_name_hc_white_outline">Black Outline</string>
 </resources>

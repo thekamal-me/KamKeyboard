@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
+import android.text.TextUtils
+import android.view.View
 import android.view.inputmethod.InputMethodSubtype
 import androidx.core.content.edit
 import helium314.keyboard.latin.utils.locale
@@ -46,7 +48,28 @@ object KamLocaleManager {
 
     fun setSavedUiLanguageCode(context: Context, code: String) {
         val valid = if (code == UI_LANG_SYSTEM || code in ALLOWED_LANG_CODES) code else UI_LANG_SYSTEM
-        context.prefs().edit { putString(PREF_APP_UI_LANGUAGE, valid) }
+        // Use synchronous commit=true so immediate Activity restart always reads the newly selected language!
+        context.prefs().edit(commit = true) { putString(PREF_APP_UI_LANGUAGE, valid) }
+        applyLocaleToResources(context)
+        context.applicationContext?.let { applyLocaleToResources(it) }
+    }
+
+    fun isRtlLocale(locale: Locale): Boolean {
+        return TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
+    }
+
+    @Suppress("DEPRECATION")
+    fun applyLocaleToResources(context: Context): Locale {
+        val targetLocale = resolveAppUiLocale(context)
+        runCatching {
+            Locale.setDefault(targetLocale)
+            val res = context.resources
+            val config = Configuration(res.configuration)
+            config.setLocale(targetLocale)
+            config.setLayoutDirection(targetLocale)
+            res.updateConfiguration(config, res.displayMetrics)
+        }
+        return targetLocale
     }
 
     fun resolveAppUiLocale(context: Context): Locale {
