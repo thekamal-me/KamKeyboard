@@ -11,6 +11,7 @@ import android.util.Base64
 import androidx.core.content.FileProvider
 import com.kam.keyboard.ext.clipboard.KamClipboardPolicy
 import com.kam.keyboard.ext.security.KamOpSecGuard
+import com.kam.keyboard.ext.updater.RemoteVersionInfo
 import com.kam.keyboard.ext.vault.VaultItem
 import com.kam.keyboard.ext.vault.VaultRepository
 import helium314.keyboard.keyboard.KeyboardSwitcher
@@ -136,6 +137,67 @@ object KamSyncManager {
     private var lastWakeCheckMs: Long = 0L
     @Volatile
     private var lastFailureError: String = ""
+
+    @Volatile
+    private var pendingUpdateMetaDeferred: CompletableDeferred<RemoteVersionInfo?>? = null
+    @Volatile
+    private var pendingApkDownloadStream: java.io.OutputStream? = null
+    @Volatile
+    private var pendingApkBytesWritten: Long = 0L
+    @Volatile
+    private var pendingApkProgressCb: ((Int) -> Unit)? = null
+    @Volatile
+    private var pendingApkDeferred: CompletableDeferred<Boolean>? = null
+
+    fun hasActiveChannel(): Boolean {
+        return activeBridge?.isAlive == true || (_connectionState.value && activeSocket != null)
+    }
+
+    suspend fun queryUpdateMetaViaActiveChannel(timeoutMs: Long = 1800L): RemoteVersionInfo? = withContext(Dispatchers.IO) {
+        if (!hasActiveChannel()) return@withContext null
+        val deferred = CompletableDeferred<RemoteVersionInfo?>()
+        pendingUpdateMetaDeferred = deferred
+        val req = buildJsonObject {
+            put("type", JsonPrimitive("update_meta_req"))
+            put("timestamp", JsonPrimitive(System.currentTimeMillis()))
+        }.toString()
+        if (!sendOverActiveChannel(req)) {
+            pendingUpdateMetaDeferred = null
+            return@withContext null
+        }
+        val res = withTimeoutOrNull(timeoutMs) { deferred.await() }
+        pendingUpdateMetaDeferred = null
+        res
+    }
+
+    suspend fun downloadApkViaActiveChannel(
+        destFile: File,
+        onProgress: (Int) -> Unit
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!hasActiveChannel()) return@withContext false
+        val deferred = CompletableDeferred<Boolean>()
+        val fos = runCatching { java.io.BufferedOutputStream(java.io.FileOutputStream(destFile)) }.getOrNull()
+            ?: return@withContext false
+        pendingApkBytesWritten = 0L
+        pendingApkProgressCb = onProgress
+        pendingApkDownloadStream = fos
+        pendingApkDeferred = deferred
+        try {
+            val req = buildJsonObject {
+                put("type", JsonPrimitive("update_apk_req"))
+                put("timestamp", JsonPrimitive(System.currentTimeMillis()))
+            }.toString()
+            if (!sendOverActiveChannel(req)) {
+                return@withContext false
+            }
+            withTimeoutOrNull(45_000L) { deferred.await() } == true
+        } finally {
+            runCatching { fos.flush(); fos.close() }
+            pendingApkDownloadStream = null
+            pendingApkProgressCb = null
+            pendingApkDeferred = null
+        }
+    }
 
     private val _connectionState = MutableStateFlow(false)
     val connectionState: StateFlow<Boolean> = _connectionState
@@ -861,6 +923,51 @@ object KamSyncManager {
                         devName
                     )
                 }
+            }
+
+            "update_meta_res" -> {
+                val ok = obj["ok"]?.jsonPrimitive?.booleanOrNull == true
+                if (!ok) {
+                    pendingUpdateMetaDeferred?.complete(null)
+                    return
+                }
+                val code = obj["versionCode"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                val name = obj["versionName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val notes = obj["releaseNotes"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                pendingUpdateMetaDeferred?.complete(
+                    if (code > 0) RemoteVersionInfo(versionCode = code, versionName = name, releaseNotes = notes) else null
+                )
+            }
+
+            "update_apk_chunk" -> {
+                val stream = pendingApkDownloadStream ?: return
+                val b64 = obj["data"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val total = obj["totalBytes"]?.jsonPrimitive?.longOrNull ?: 0L
+                if (b64.isNotEmpty()) {
+                    val bytes = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        runCatching {
+                            stream.write(bytes)
+                            pendingApkBytesWritten += bytes.size
+                            if (total > 0L) {
+                                val pct = ((pendingApkBytesWritten * 100L) / total).toInt().coerceIn(0, 99)
+                                pendingApkProgressCb?.invoke(pct)
+                            }
+                        }.onFailure {
+                            pendingApkDeferred?.complete(false)
+                        }
+                    }
+                }
+            }
+
+            "update_apk_done" -> {
+                runCatching { pendingApkDownloadStream?.flush() }
+                pendingApkProgressCb?.invoke(100)
+                pendingApkDeferred?.complete(true)
+            }
+
+            "update_apk_err" -> {
+                pendingApkDeferred?.complete(false)
             }
         }
     }

@@ -153,8 +153,13 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/gesture_data_path"/>
         </provider>
+        <receiver android:name="com.kam.keyboard.ext.updater.UpdateInstallReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
         <provider android:name="com.kam.keyboard.ext.updater.UpdateFileProvider"
             android:authorities="@string/update_provider_authority"
+            android:directBootAware="true"
             android:enabled="true"
             android:grantUriPermissions="true"
             android:exported="false">

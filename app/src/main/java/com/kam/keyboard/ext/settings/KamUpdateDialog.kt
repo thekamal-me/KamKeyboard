@@ -183,10 +183,17 @@ fun KamUpdateDialog(
                                     context = ctx,
                                     apkUrl = res.apkUrl,
                                     isLanSource = res.isLanSource,
+                                    isBridgeSource = res.isBridgeSource,
                                     onProgress = { pct -> downloadProgress = pct }
                                 )
                                 downloading = false
                                 dl.onSuccess { file ->
+                                    val sigCheck = DualUpdateManager.verifySignatureCompatibility(ctx, file)
+                                    if (!sigCheck.compatible) {
+                                        downloadedApk = null
+                                        actionHint = "مغایرت کلید امضای فایل دانلودشده (${sigCheck.apkShortHash}) با نسخه فعلی نصب‌شده (${sigCheck.installedShortHash}). برای رفع دائمی: هنگام باز بودن KamSync لپ‌تاپ آپدیت کنید یا کلید امضا را در GitHub Secrets ثبت کنید."
+                                        return@onSuccess
+                                    }
                                     downloadedApk = file
                                     val opened = DualUpdateManager.launchPackageInstaller(ctx, file)
                                     if (!opened) {
